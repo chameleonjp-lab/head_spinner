@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "units": {"time": "s", "distance": "CSS px", "speed": "turns/s", "turns": "unrounded"},
+  "absoluteToleranceForComputedValues": 1e-06,
+  "swipes": [
+    {"width": 400, "dx": 48, "dy": 32, "duration": 0.8, "expect": {"direction": 1, "speed": 0.86}},
+    {"width": 400, "dx": -48, "dy": 32, "duration": 0.8, "expect": {"direction": -1, "speed": 0.86}},
+    {"width": 400, "dx": 47.99, "dy": 0, "duration": 0.4, "expect": {"direction": 0, "speed": 0}},
+    {"width": 400, "dx": 48, "dy": 32.01, "duration": 0.6, "expect": {"direction": 0, "speed": 0}},
+    {"width": 400, "dx": 160, "dy": 0, "duration": 0.8001, "expect": {"direction": 0, "speed": 0}},
+    {"width": 400, "dx": 160, "dy": 0, "duration": 0, "expect": {"direction": 0, "speed": 0}},
+    {"width": 400, "dx": 160, "dy": 0, "duration": 0.4, "expect": {"direction": 1, "speed": 1.2}},
+    {"width": 400, "dx": -160, "dy": 0, "duration": 0.1, "expect": {"direction": -1, "speed": 2.4}},
+    {"width": 400, "dx": -280, "dy": 0, "duration": 0.05, "expect": {"direction": -1, "speed": 2.4}}
+  ],
+  "motion": [
+    {"initialSpeed": 0.6, "until": 4, "boostAt": [], "expect": {"speed": 0.6, "turns": 2.4, "score": 2}},
+    {"initialSpeed": 0.63, "until": 4, "boostAt": [], "expect": {"speed": 0.6, "turns": 2.416730236, "score": 2}},
+    {"initialSpeed": 2.4, "until": 20, "boostAt": [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5, 14.0, 14.5, 15.0, 15.5, 16.0, 16.5, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5], "expect": {"speed": 2.991957495, "turns": 60.913235182, "score": 60}},
+    {"initialSpeed": 7.2, "until": 0.04, "boostAt": [0.01, 0.02, 0.03], "expect": {"speed": 8.085928267, "turns": 0.305882472, "score": 0}}
+  ],
+  "curve": [
+    {"speed": 0.6, "expect": {"greatGap": 0.65, "niceGap": 0.4875, "window": 1.1, "innerRadius": 33.0, "outerRadius": 52.0}},
+    {"speed": 1.2, "expect": {"greatGap": 1.225, "niceGap": 0.91875, "window": 1.025, "innerRadius": 31.5, "outerRadius": 50.0}},
+    {"speed": 1.8, "expect": {"greatGap": 1.8, "niceGap": 1.35, "window": 0.95, "innerRadius": 30.0, "outerRadius": 48.0}},
+    {"speed": 2.7, "expect": {"greatGap": 1.525, "niceGap": 1.14375, "window": 0.775, "innerRadius": 27.0, "outerRadius": 44.0}},
+    {"speed": 3.6, "expect": {"greatGap": 1.25, "niceGap": 0.9375, "window": 0.6, "innerRadius": 24, "outerRadius": 40}},
+    {"speed": 7.2, "expect": {"greatGap": 1.0, "niceGap": 0.75, "window": 0.5, "innerRadius": 24, "outerRadius": 40}},
+    {"speed": 14.4, "expect": {"greatGap": 0.875, "niceGap": 0.65625, "window": 0.45, "innerRadius": 24, "outerRadius": 40}}
+  ],
+  "radius": [
+    {"speed": 1.8, "distance": 30, "expect": "great"},
+    {"speed": 1.8, "distance": 30.01, "expect": "NICE"},
+    {"speed": 1.8, "distance": 48, "expect": "NICE"},
+    {"speed": 1.8, "distance": 48.01, "expect": "bad"}
+  ],
+  "deadline": [
+    {"window": 1, "attempts": [{"offset": 0.2, "hit": "outside"}, {"offset": 0.499, "hit": "inner"}], "expect": {"outcome": "great", "bad": 1, "closedAt": 0.499}},
+    {"window": 1, "attempts": [{"offset": 0.2, "hit": "outside"}, {"offset": 0.5, "hit": "inner"}], "expect": {"outcome": "ended", "bad": 1, "closedAt": 0.5}},
+    {"window": 1, "attempts": [{"offset": 0.2, "hit": "outside"}, {"offset": 0.3, "hit": "outside"}], "expect": {"outcome": "ended", "bad": 2, "closedAt": 0.3}},
+    {"window": 1, "attempts": [{"offset": 0.5, "hit": "outside"}], "expect": {"outcome": "ended", "bad": 1, "closedAt": 0.5}},
+    {"window": 1, "attempts": [{"offset": 0.6, "hit": "outside"}], "expect": {"outcome": "ended", "bad": 1, "closedAt": 0.6}},
+    {"window": 1, "attempts": [{"offset": 0.999, "hit": "outer"}], "expect": {"outcome": "NICE", "bad": 0, "closedAt": 0.999}},
+    {"window": 1, "attempts": [{"offset": 1, "hit": "inner"}], "expect": {"outcome": "ended", "bad": 1, "closedAt": 1}},
+    {"window": 1, "attempts": [], "expect": {"outcome": "ended", "bad": 1, "closedAt": 1}}
+  ],
+  "round": {
+    "stage": {
+      "width": 400,
+      "height": 500
+    },
+    "swipe": {
+      "dx": 160,
+      "dy": 0,
+      "duration": 0.2
+    },
+    "choices": [
+      [
+        "right",
+        "lower"
+      ],
+      [
+        "left",
+        "upper"
+      ]
+    ],
+    "inputs": [
+      {
+        "at": 0.5,
+        "action": "boost"
+      },
+      {
+        "at": 1.3,
+        "action": "boost"
+      },
+      {
+        "at": 1.4,
+        "action": "tap",
+        "x": 304,
+        "y": 345
+      },
+      {
+        "at": 1.55,
+        "action": "tap",
+        "x": 96,
+        "y": 345
+      }
+    ],
+    "expect": {
+      "first": {
+        "at": 1.2,
+        "x": 96,
+        "y": 345,
+        "window": 0.961379368,
+        "innerRadius": 30.227587361,
+        "outerRadius": 48.303449814,
+        "remainingAfterMiss": 0.280689684
+      },
+      "second": {
+        "at": 3.298505047,
+        "x": 304,
+        "y": 165,
+        "window": 0.976709707
+      },
+      "endAt": 4.275214754,
+      "turns": 7.253249518,
+      "score": 7,
+      "great": 1,
+      "NICE": 0,
+      "bad": 2
+    }
+  }
+}

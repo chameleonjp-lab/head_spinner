@@ -10,7 +10,13 @@
 
 静的なHTTPサーバーから `index.html`、`style.css`、`src/`、`assets/` を同じ階層で配信します。ビルド不要、WebGL 2 が必要です。開発用の例はリポジトリ直下で `python3 -m http.server 3000 --bind 127.0.0.1`、同じPCで `http://127.0.0.1:3000/` を開きます。
 
-実験場の集計や本作の公開URLは未設定です。Xは共有文をコピーできます。
+## 公開
+
+[ヘッドスピナーを開く](https://chameleonjp.com/head_spinner/)
+
+公開先とXの共有先をこのアドレスに統一しています。実験場の集計やランキングは未接続です。
+
+`main` の更新時に「Verify Head Spinner」がテストします。合格した版を[新ドメインの配信処理](https://github.com/chameleonjp-lab/chameleonjp-home-pages/actions)が定期的に確認し、自動で反映します。配信したコミットは [release.json](https://chameleonjp.com/head_spinner/release.json) で確認できます。このリポジトリ単独では Pages にデプロイしません。
 
 ## 開発検査
 

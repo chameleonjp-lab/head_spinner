@@ -1,8 +1,8 @@
 // Replace only after the game ID, endpoints and server-side deduplication are confirmed.
 // top() must return participants (not plays), including every tie at the cutoff.
 export const config = {
-  lab: 'https://chameleonjp-lab.github.io/chameleonjp_lab/',
-  gameUrl: null,
+  lab: 'https://chameleonjp.com/chameleonjp_lab/',
+  gameUrl: 'https://chameleonjp.com/head_spinner/',
   detail: null,
   api: null,
 }

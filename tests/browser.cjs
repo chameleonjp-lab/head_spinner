@@ -30,6 +30,8 @@ async function run(engine) {
     if (msg.type() === 'error') console.error(msg.text())
   })
   await p.addInitScript(() => {
+    // Simulate a blocked popup without sending any requests to X.
+    window.open = () => null
     window.ms = 0
     Object.defineProperty(performance, 'now', { value: () => ms })
     for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
@@ -256,7 +258,7 @@ async function run(engine) {
     assert.equal(await p.getAttribute('html', 'lang'), id)
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth))
     await p.tap('#home .share')
-    assert(!(await p.inputValue('textarea')).includes('http'))
+    assert((await p.inputValue('textarea')).endsWith('\nhttps://chameleonjp.com/head_spinner/'))
     await p.tap('dialog > button')
   }
   await p.selectOption('#language', 'ja')

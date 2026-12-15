@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import { begin, leaders, shareText, shareUrl } from '../src/services.js'
+import { config, begin, leaders, shareText, shareUrl } from '../src/services.js'
 import { languages, locale } from '../src/i18n.js'
+assert.equal(config.gameUrl, 'https://chameleonjp.com/head_spinner/')
+assert.equal(config.lab, 'https://chameleonjp.com/chameleonjp_lab/')
+assert.equal(new URL(shareUrl('test', config.gameUrl)).searchParams.get('url'), config.gameUrl)
 assert.equal(Object.keys(languages).length, 15)
 for (const [id, labels] of Object.entries(languages)) {
   assert(Object.values(labels).every(Boolean))

@@ -137,6 +137,8 @@ async function test(engine) {
           boosts: state.boosts.length,
           premature: records - rows.length,
         }
+        // Show the next target before advancing beyond its deadline.
+        if (state.counts.great) await tick(start + paused + 4050)
         await tick(start + paused + 5500)
         await tick(start + paused + 6800)
         rows.push({ ...row, records, tones: tones.splice(0).join(' ') })

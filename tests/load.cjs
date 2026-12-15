@@ -30,6 +30,8 @@ async function run(engine, base) {
         body:
           src.replaceAll('requestAnimationFrame(frame)', '') +
           `
+    let selection=0
+    Math.random=()=>((selection++)%4)/4
     const active=new Set()
     window.maxSongs=0
     const proto=AudioBufferSourceNode.prototype
@@ -52,7 +54,17 @@ async function run(engine, base) {
       stopMusic()
       result()
     }
+    window.latency=[]
+    document.addEventListener('pointerdown',event=>{
+      if(event.target===boost)latency.push(performance.now()-event.timeStamp)
+    },true)
     window.measure=async n=>{
+      latency.length=0
+      start=0
+      round.limit=Infinity
+      round.next=Infinity
+      round.mark=null
+      accepted=round
       const frames=[]
       let last
       round.spins=n
@@ -62,7 +74,8 @@ async function run(engine, base) {
         if(i>=12)frames.push(t-last)
         last=t
         clock=round.time=t/1000
-        round.turns=n+t*.012
+        round.spins=n
+        round.turns=n+(t*.012)%1
         round.milestoneAt=Math.floor(t/850)*.85
         paint()
       }
@@ -79,8 +92,18 @@ async function run(engine, base) {
       await p.evaluate(() => go())
       await p.waitForFunction(() => song() === 1, null, { timeout: 10000 })
       if (!i)
-        for (const n of [20, 350, 400])
-          console.log(engine, base, await p.evaluate((n) => measure(n), n))
+        for (const n of [20, 350, 400]) {
+          const frames = p.evaluate((n) => measure(n), n)
+          await p.waitForTimeout(350)
+          for (let tap = 0; tap < 6; tap++) {
+            await p.touchscreen.tap(201, 810)
+            await p.waitForTimeout(100)
+          }
+          const data = await frames
+          const inputs = await p.evaluate(() => latency.slice().sort((a, b) => a - b))
+          assert.equal(inputs.length, 6)
+          console.log(engine, base, data, 'input ms', ((inputs[2] + inputs[3]) / 2).toFixed(1))
+        }
       if ([0, 5, 10].includes(i))
         console.log(
           engine,

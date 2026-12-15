@@ -15,7 +15,7 @@ async function run(engine) {
         body:
           src +
           `
-      window.inspect=()=>({ctx,music,voice,calls})
+      window.inspect=()=>({ctx,music,voice,calls,decodedTracks})
     `,
       })
     })
@@ -114,41 +114,58 @@ async function run(engine) {
       'old-school-hip-hop.mp3',
       'block-party.mp3',
     ])
-    for (const mode of ['offline', 'corrupt', 'stall', 'all']) {
+    await p.evaluate(() => {
+      begin(0)
+      a.playMusic()
+      if (urls.length !== 4 || !inspect().music.node) throw Error('unnecessary decode on retry')
+      a.stopMusic()
+    })
+    for (const mode of ['once', 'offline', 'corrupt', 'stall', 'all', 'gesture']) {
       await p.evaluate((mode) => {
+        inspect().decodedTracks.clear()
         urls.length = 0
-        window.fault = (url, opts) => {
-          if (urls.length > 2 && mode !== 'all') return null
+        window.fault = () => {
+          if (mode === 'once' || (urls.length === 2 && !['all', 'gesture'].includes(mode)))
+            window.fault = null
           if (mode === 'stall') return new Promise(() => {})
           if (mode === 'corrupt') return Promise.resolve(new Response('bad'))
           return Promise.reject(Error('offline'))
         }
-        const fake = fault
-        window.fault = (url, opts) => {
-          if (urls.length === 2 && mode !== 'all') window.fault = null
-          return fake(url, opts)
-        }
         begin(0)
         a.playMusic()
       }, mode)
-      if (mode === 'all') {
+      if (mode === 'all' || mode === 'gesture') {
         await p.waitForFunction(() => !inspect().music.controller)
         assert.equal(await p.evaluate(() => urls.length), 8)
-        await p.evaluate(() => {
-          window.fault = null
-          window.dispatchEvent(new Event('online'))
-        })
+        await p.evaluate(() => (window.fault = null))
+        if (mode === 'gesture') await p.click('body')
+        else await p.evaluate(() => window.dispatchEvent(new Event('online')))
       }
       if (mode === 'stall') await p.waitForTimeout(4800)
       await playing()
       const log = await p.evaluate(() => urls)
       console.log(mode, log)
-      if (mode !== 'all') assert.deepEqual(log, ['east-side.mp3', 'east-side.mp3', 'west-side.mp3'])
+      if (mode === 'once') assert.deepEqual(log, ['east-side.mp3', 'east-side.mp3'])
+      else if (!['all', 'gesture'].includes(mode))
+        assert.deepEqual(log, ['east-side.mp3', 'east-side.mp3', 'west-side.mp3'])
     }
     await p.evaluate(async () => {
       const { ctx } = inspect()
       await ctx.suspend()
     })
+    await p.click('body')
+    await playing()
+    // "interrupted" is specific to Safari. Simulate the state event and
+    // restore the native getter before the recovery gesture.
+    assert(
+      await p.evaluate(() => {
+        const { ctx, music } = inspect()
+        Object.defineProperty(ctx, 'state', { value: 'interrupted', configurable: true })
+        ctx.dispatchEvent(new Event('statechange'))
+        delete ctx.state
+        return !music.node
+      }),
+    )
     await p.click('body')
     await playing()
     await p.evaluate(async () => {
@@ -176,6 +193,7 @@ async function run(engine) {
     })
     await playing()
     await p.evaluate(() => {
+      inspect().decodedTracks.clear()
       window.fault = () => new Promise((resolve) => (window.deliver = resolve))
       begin(0)
       a.playMusic()

@@ -5,6 +5,7 @@ g=.work/gallery
 out=docs/arena
 mkdir -p "$out" assets/voice
 ffmpeg -loglevel error -y -framerate 30 -i "$g/frame%d.png" -pix_fmt yuv420p -c:v libx264 -crf 18 -movflags +faststart "$out/sparks.mp4"
+ffmpeg -loglevel error -y -framerate 30 -i "$g/edge%d.png" -pix_fmt yuv420p -c:v libx264 -crf 18 -movflags +faststart "$out/transitions.mp4"
 # Original local Flite synthesis. Trim initial pauses, shape articulation
 # and dynamics, then master the three calls together with the game frames.
 ffmpeg -loglevel error -y \

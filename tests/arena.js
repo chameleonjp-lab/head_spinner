@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
-import { swipe } from '../src/game.js'
 import { languages } from '../src/i18n.js'
 import { shareText } from '../src/services.js'
+import { candidates } from '../src/cheer.js'
+import { venueIndex } from '../src/venue.js'
+import { swipe, Round, center, grade, curve, tapPoints } from '../src/game.js'
 
 for (const direction of [-1, 1]) {
   const speeds = [0.55, 0.2, 0.1, 0.07, 0.05].map((duration) => {
@@ -17,8 +19,6 @@ for (const labels of Object.values(languages)) {
   const text = shareText(labels, { spins: 103, score: 26285 })
   assert(text.indexOf('103') < text.indexOf('26285'))
 }
-import { candidates } from '../src/cheer.js'
-import { venueIndex } from '../src/venue.js'
 for (const lang of Object.keys(languages)) {
   const lines = new Set()
   for (let n = 30; n <= 450; n += 30) {
@@ -33,7 +33,6 @@ for (let i = 0; i <= 500; i++) assert.equal(venueIndex(i), Math.min(8, Math.floo
 
 // A stalled frame may cross multiple milestones. Keep every scoring event,
 // publish only the latest visual event. A preview must never commit it.
-import { Round, center } from '../src/game.js'
 const r = new Round({ speed: 300, direction: 1 })
 r.next = Infinity
 r.spins = r.turns = 290
@@ -66,4 +65,17 @@ for (const side of ['left', 'right'])
         })
       } else assert.equal(m.judgment.target, undefined)
     }
+  }
+
+// Counterexample: 96.48 + 32.2 - 96.48 can exceed 32.2 by a few ULPs.
+for (const speed of [0.92, 1.3, 3.1])
+  for (const side of [-1, 1]) {
+    const m = { ...curve(speed), side, at: 0, deadline: 1 }
+    const { x } = center(m, { width: 402, height: 600 })
+    const edge = (r) => x + r - x
+    assert.equal(grade(m, edge(m.innerRadius)), 'great')
+    assert.equal(grade(m, edge(m.outerRadius)), 'NICE')
+    assert(tapPoints(m, edge(m.outerRadius), 0) > 0)
+    assert.equal(grade(m, edge(m.outerRadius) + 1e-8), 'bad')
+    assert.equal(tapPoints(m, edge(m.outerRadius) + 1e-8, 0), 0)
   }

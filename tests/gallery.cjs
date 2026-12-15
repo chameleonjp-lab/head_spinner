@@ -28,6 +28,8 @@ async function run(engine) {
    window.testScene=(n,age=1,type='',t=0)=>{
      if(screen!=='game')show('game')
      round=accepted=new Round({speed:12,direction:1},()=>['right','upper'])
+     round.next=Infinity
+     start=performance.now()-(13.5+t)*1000
      round.phase=0
      round.drag=0
      clock=round.time=13.5+t
@@ -47,6 +49,50 @@ async function run(engine) {
        if(type==='great')round.judgment.target={side:1,lower:false,outerRadius:40}
      }
      paint()
+   }
+   // Only seed the starting state. Use Round for every crossing, extension,
+   // score and hit so the video shows their actual overlap and decay.
+   window.filmFrame=(n,i)=>{
+     const t=i/30
+     if(i===0){
+       show('game')
+       round=accepted=new Round({speed:3.3,direction:1},()=>['right','upper'])
+       round.time=18
+       round.phase=0
+       round.drag=0
+       round.next=18.04
+       round.spins=n-1
+       round.score=300*n
+       round.turns=n-.72
+     }
+     clock=18+t
+     start=performance.now()-clock*1000
+     round.advance(clock)
+     if(i===7){
+       const rect=arena.getBoundingClientRect()
+       round.advance(clock,{action:'tap',...center(round.mark,rect)},rect)
+       layouts=[]
+     }
+     paint()
+     return [round.spins,round.limit,!$('#sparks').hidden,!$('#pop').hidden]
+   }
+   window.recheck=()=>{
+     const text=$('#cheer').textContent
+     const pop=$('#pop')
+     pause()
+     const frozen=$('#sparks').toDataURL()
+     paint()
+     if(!paused || $('#sparks').toDataURL()!==frozen)throw Error("pause")
+     $('#resume').click()
+     if(paused || $('#cheer').textContent!==text)throw Error("resume")
+     clock+=.45
+     round.time=clock
+     paint()
+     if(!pop.hidden)throw Error("lingering ring")
+     clock+=1.5
+     round.time=clock
+     paint()
+     if(!$('#cheer').hidden || $('#sparks').hidden)throw Error("smoke / text")
    }
    window.done=()=>{started();round.end={spins:103,score:26285};result()}
    `,
@@ -105,10 +151,19 @@ async function run(engine) {
       }
     }
     if (process.argv.includes('film')) {
+      for (const n of [300, 400]) {
+        for (let i = 0; i < 60; i++) {
+          const [spins, limit, lit, ring] = await p.evaluate(([n, i]) => filmFrame(n, i), [n, i])
+          assert.equal(limit, spins < n ? 20 : 25)
+          assert.equal(ring, i >= 7 && i < 20)
+          if (n === 300 && i <= 6) assert.equal(lit, false)
+          if (spins > 300 || i === 7) assert.equal(lit, true)
+          await snap('edge' + (i + (n === 400 ? 60 : 0)))
+        }
+      }
       for (let i = 0; i < 60; i++) {
-        const t = i / 30
-        await p.evaluate((t) => testScene(200 + Math.floor(t * 3.1), t, '', t), t)
-        assert.equal(await p.isVisible('#sparks'), t < 0.59)
+        const [, , lit] = await p.evaluate((i) => filmFrame(200, i), i)
+        assert.equal(lit, i >= 7 && i <= 24)
         await snap('frame' + i)
       }
       for (const type of ['great', 'NICE', 'bad']) {
@@ -116,6 +171,21 @@ async function run(engine) {
         await snap(type)
       }
     }
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await p.evaluate(() => {
+      testScene(420, 0.1, 'great')
+      recheck()
+      testScene(420, 0.1, 'NICE')
+      if (!pop.hidden || judge.textContent !== 'Nice!') throw Error('nice')
+      testScene(420, 0.1, 'bad')
+      if (!pop.hidden || judge.textContent !== 'Bad!') throw Error('bad')
+      testScene(420, 0.1, 'mark')
+      if (mark.hidden || turns.textContent !== '420') throw Error('target')
+      done()
+      if (!sparks.hidden || !cheer.hidden || !pop.hidden) throw Error('result')
+      back.click()
+      if (!sparks.hidden || !cheer.hidden || !pop.hidden) throw Error('home')
+    })
   } finally {
     await b.close()
   }

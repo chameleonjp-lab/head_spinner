@@ -26,6 +26,9 @@ function update() {
 }
 export const tracks = ['east-side', 'west-side', 'old-school-hip-hop', 'block-party']
 const calls = new Map()
+// A decoded stereo track can occupy 25 MiB. Reuse immutable buffers across
+// retries. The only keys are the four bundled tracks, loaded on demand.
+const decodedTracks = new Map()
 const audible = () => !muted && +volume.value > 0 && !document.hidden
 
 // Deadline includes response body and decode. Some implementations leave a
@@ -203,8 +206,9 @@ async function loadMusic(song) {
       if (signal.aborted || music !== song || !audible()) return
       const track = tracks[(song.first + Math.floor(i / 2)) % tracks.length]
       try {
-        const data = await buffer('bgm/' + track + '.mp3', signal)
+        const data = decodedTracks.get(track) ?? (await buffer('bgm/' + track + '.mp3', signal))
         if (signal.aborted || music !== song) return
+        decodedTracks.set(track, data)
         song.buffer = data
         startLoop(song)
         return

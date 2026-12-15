@@ -528,6 +528,28 @@ main:has(#game:not([hidden])) #storageWarning {
 #mark:after {
   background: conic-gradient(#ffb454 var(--arc), transparent 0);
 }
+#mark.expired {
+  background: #0b1014a6;
+  box-shadow: none;
+  outline: 2px dashed #d0d7dc;
+  outline-offset: -2px;
+}
+#mark.expired div {
+  background: none;
+  box-shadow: none;
+}
+#mark.expired div:before {
+  content: '···';
+  width: auto;
+  height: auto;
+  font: bold 26px/1 system-ui;
+  box-shadow: none;
+  background: none;
+}
+#mark.expired:before,
+#mark.expired:after {
+  display: none;
+}
 #boost.aiming {
   color: var(--lime);
   background: #1c2830;
@@ -654,7 +676,10 @@ main:has(#game:not([hidden])) #storageWarning {
 #result output {
   font: min(13vw, 7dvh, 62px) / 1.1 Anton;
 }
-#result .best {
+.records {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
   padding-bottom: min(4dvh, 34px);
 }
 .bestTurns,
@@ -674,7 +699,18 @@ strong {
   margin-bottom: 3px;
 }
 #result .best {
-  font-size: 16px;
+  font-size: 14px;
+  border-top: 1px solid #38505d;
+  padding-top: 6px;
+}
+.records [data-t='record'] {
+  display: block;
+  color: var(--lime);
+}
+@media (max-height: 630px) {
+  .records {
+    padding-bottom: 4px;
+  }
 }
 @media (max-height: 630px) {
   #hero {

@@ -45,8 +45,12 @@ function coast(state, dt) {
   state.speed = Math.max(minSpeed, s / (1 + drag * s * t))
 }
 
+// Subtracting viewport coordinates can round an exact boundary outwards.
+// Only absorb sub-pixel numeric rounding, never extend the time window.
+const inside = (distance, radius) => distance <= radius + 1e-12
+
 export function tapPoints(mark, distance, time) {
-  if (distance > mark.outerRadius || time < mark.at || time >= mark.deadline) return 0
+  if (!inside(distance, mark.outerRadius) || time < mark.at || time >= mark.deadline) return 0
   const timing = (mark.deadline - time) / mark.window
   const accuracy = 1 - distance / mark.outerRadius
   return 50 + Math.round(100 * timing) + Math.round(150 * accuracy)
@@ -71,7 +75,7 @@ export function center({ side, lower, outerRadius: r }, { width, height }) {
   }
 }
 export function grade({ innerRadius, outerRadius }, distance) {
-  return distance <= innerRadius ? 'great' : distance <= outerRadius ? 'NICE' : 'bad'
+  return inside(distance, innerRadius) ? 'great' : inside(distance, outerRadius) ? 'NICE' : 'bad'
 }
 function choice() {
   return [Math.random() < 0.5 ? 'left' : 'right', Math.random() < 0.5 ? 'upper' : 'lower']

@@ -115,7 +115,10 @@ function paint(finalFrame = false) {
     $('#goal').hidden = !!round || !!gesture
     $('#guide').hidden = !!round || !!gesture
     boost.classList.toggle('aiming', !!view?.mark)
-    marker.classList.toggle('retry', !!view?.mark?.misses)
+    // Retain the layout for contacts already in the input queue. A fresh
+    // touch cannot hit this mark once its deadline has passed.
+    marker.classList.toggle('expired', waiting)
+    marker.classList.toggle('retry', !waiting && !!view?.mark?.misses)
     const m = view?.mark,
       j = view?.judgment
     if (j !== announced) {

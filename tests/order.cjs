@@ -119,6 +119,8 @@ async function run(engine) {
           window.ms = start + at + delay
           if (!first) {
             tick(D + 1)
+            if (!$('mark').classList.contains('expired') || $('mark').classList.contains('retry'))
+              throw Error('a closed mark still invites a new tap')
             tick(at + delay)
             if (delay === 400) await captureDelay('pending')
           }

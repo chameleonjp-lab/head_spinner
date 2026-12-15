@@ -45,6 +45,7 @@ name.oninput = () => save('name', name.value)
 function renderBest() {
   document.querySelectorAll('.bestTurns').forEach((el) => (el.textContent = bestTurns))
   document.querySelectorAll('.best strong').forEach((el) => (el.textContent = best))
+  if (result && result.spins < bestTurns) $('#turnRecord').hidden = true
   if (result && result.score < best) $('#record').hidden = true
 }
 function refresh() {
@@ -132,13 +133,14 @@ export function finished(end) {
   result = end
   const { score } = end
   const play = version
-  $('#record').hidden = true
+  $('#record').hidden = $('#turnRecord').hidden = true
   prepareCard(end, play)
   updateBest(
     end.spins,
     bestTurns,
-    (value) => {
+    (value, updated) => {
       bestTurns = Math.max(bestTurns, value)
+      if (play === version) $('#turnRecord').hidden = !updated || end.spins < bestTurns
       renderBest()
     },
     'bestTurns',

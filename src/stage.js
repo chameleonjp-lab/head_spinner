@@ -1,32 +1,6 @@
 import { pose } from './pose.js'
 import { dancer } from './model.js'
-const vertex = `#version 300 es
-in vec3 position, normal, color;
-in float gloss;
-out float G;
-uniform vec2 size;
-uniform float base;
-out vec3 N, C, P;
-void main(){
-  G=gloss; N=normal; C=color; P=position;
-  gl_Position=vec4(position.x*size.x,base+(position.y-.145*position.z)*size.y,-(position.z+.145*position.y)/250.,1.);
-}`
-const fragment = `#version 300 es
-precision highp float;
-in vec3 N,C,P;
-in float G;
-out vec4 result;
-void main(){
- vec3 n=normalize(N);
- if(dot(n,vec3(0,.145,1))<0.) n=-n;
- vec3 light=normalize(vec3(-.72,1,.46));
- float key=max(0.,dot(light,n));
- float rim=pow(max(0.,dot(n,normalize(vec3(.95,.25,-.45)))),2.);
- float weave=fract(dot(gl_FragCoord.xy,vec2(.38197,.61803)))*(1.-G);
- vec3 rgb=C*(vec3(.47,.51,.59)+vec3(.70,.66,.56)*key+.055*weave)
-   +vec3(.32,.46,.52)*rim+(.035+.19*G)*pow(max(0.,dot(normalize(light+vec3(0,0,1)),n)),8.+28.*G);
- result=vec4(rgb*mix(.54,1.,smoothstep(0.,8.,P.y)),1.);
-}`
+import { lighting } from './light.js'
 async function loadModel() {
   const controller = new AbortController()
   let timer
@@ -69,24 +43,12 @@ export async function stage(canvas) {
   })
   if (!gl) throw Error('unsupported')
   const model = await loadModel()
-  const program = gl.createProgram()
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
-  ]) {
-    const shader = gl.createShader(type)
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
-    gl.attachShader(program, shader)
-  }
-  gl.linkProgram(program)
-  gl.useProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
+  const { program, draw } = lighting(gl)
   gl.enable(gl.DEPTH_TEST)
   const dynamic = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, dynamic)
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
+  const full = gl.createBuffer()
+  const coarse = gl.createBuffer()
   for (const [i, key] of ['position', 'normal', 'color'].entries()) {
     const id = gl.getAttribLocation(program, key)
     gl.enableVertexAttribArray(id)
@@ -99,6 +61,11 @@ export async function stage(canvas) {
     canvas.before(el)
     return el
   })
+  // On sustained slow frames, project the silhouette directly onto the floor
+  // for the rest of this round. Keep detailed lighting on the menu and card.
+  let lastTime = 0,
+    slowFrames = 0,
+    direct = false
   let initialized = false,
     parity = 0
   return (round, time, drag, home, finalFrame = false) => {
@@ -113,17 +80,24 @@ export async function stage(canvas) {
     // WPE can retain a tiny native viewport after a screenshot even when VIEWPORT reads correctly.
     // Alternate symmetric overscan to invalidate it, compensating in the projection below.
     parity = 1 - parity
-    gl.viewport(-parity, 0, canvas.width + 2 * parity, canvas.height)
-    const pixels = Math.min(w / (home ? 186 : 226), h / (home ? 190 : 219))
+    const pixels = Math.min(w / (home ? 186 : 226), h / (home ? 197 : 219))
     const p = pose(round, time, drag, home)
-    const { vertices, indices, gloss } = model(p)
+    const { vertices, indices, gloss, printUV, shadowIndices } = model(p)
     if (!initialized) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, coarse)
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shadowIndices, gl.STATIC_DRAW)
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, full)
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW)
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
       gl.bufferData(gl.ARRAY_BUFFER, gloss, gl.STATIC_DRAW)
       const id = gl.getAttribLocation(program, 'gloss')
       gl.enableVertexAttribArray(id)
       gl.vertexAttribPointer(id, 1, gl.UNSIGNED_BYTE, true, 0, 0)
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+      gl.bufferData(gl.ARRAY_BUFFER, printUV, gl.STATIC_DRAW)
+      const uv = gl.getAttribLocation(program, 'printUV')
+      gl.enableVertexAttribArray(uv)
+      gl.vertexAttribPointer(uv, 2, gl.FLOAT, false, 0, 0)
       gl.bindBuffer(gl.ARRAY_BUFFER, dynamic)
     }
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW)
@@ -133,8 +107,28 @@ export async function stage(canvas) {
       (2 * pixels) / h,
     )
     gl.uniform1f(base, -0.76)
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0)
+    if (!round) {
+      slowFrames = 0
+      direct = false
+      lastTime = 0
+    } else if (!direct) {
+      const elapsed = time - lastTime
+      if (elapsed > 0 && elapsed < 0.2) {
+        slowFrames = Math.max(0, slowFrames + (elapsed > 0.025 ? 1 : -1))
+        direct = slowFrames >= 8
+      }
+      lastTime = time
+    }
+    draw(
+      indices.length,
+      canvas.width,
+      canvas.height,
+      parity,
+      full,
+      coarse,
+      shadowIndices.length,
+      direct,
+    )
     // WebGL can signal a failed draw without throwing or losing the context.
     // Read sticky errors at the two commit points, avoiding a sync on every frame.
     if (gl.isContextLost() || ((!initialized || finalFrame) && gl.getError() !== gl.NO_ERROR))
@@ -143,9 +137,9 @@ export async function stage(canvas) {
     const parts = [p.root, p.waist, ...p.limbs.flatMap((l) => [l.wrist, l.ankle])]
     parts.forEach(([x, y, z], i) => {
       const height = Math.max(0, y - (i === 0 ? 10 : i % 2 ? 9 : 3))
-      const width = (i === 1 ? 130 : 26 + height * 0.89) * pixels
+      const width = (i === 1 ? 121 : 22 + height * 0.64) * pixels
       const shadow = shadows[i].style
-      shadow.opacity = i === 1 ? 0.38 : 1 / (1 + height * 0.1)
+      shadow.opacity = i === 1 ? 0.31 : 1 / (1 + height * 0.17)
       shadow.transform = `translate(-50%,-50%) translate(${pixels * (x + height * 0.17)}px,${pixels * z * 0.145}px) scale(${width / 100},${(width / 100) * (1 + Math.min(0.6, height / 60))})`
     })
   }

@@ -82,10 +82,15 @@ export function pose(r, time, drag = 0, home = false) {
   const yaw = ((turns % 1) + speed * 0.29 * (u - (u * u) / 2)) * tau * dir
   const phase = time + (r?.phase ?? 0)
   const idle = sin(phase * 2.7) * (1 - release)
-  const shoulderYaw = yaw - dir * release * (0.09 + 0.28 * twist + 0.04 * sin(t * 9)) * (1 - brake)
+  // Wind up from a three-quarter stance. Fade the offset before free spin.
+  const ready = home ? 1 : 0.72 * (1 - smooth(t / 0.46))
+  const stance = 0.45 * ready
+  const shoulderYaw =
+    yaw + stance - dir * release * (0.09 + 0.28 * twist + 0.04 * sin(t * 9)) * (1 - brake)
   const hipYaw =
     yaw +
-    (((r?.drag ?? drag) * 0.38 + (home ? 0.34 : 0)) * (1 - release) +
+    ((r?.drag ?? drag) * 0.38 * (1 - release) +
+      0.81 * ready +
       dir * release * (0.14 + 0.28 * tuck + 0.05 * sin(t * 8))) *
       (1 - brake)
   // Keep the load over the catching side through hand contact. Then transfer
@@ -94,13 +99,16 @@ export function pose(r, time, drag = 0, home = false) {
   const lateral = lean * (1 - brace)
   const chest = pitchFrame(
     axes(shoulderYaw, lateral),
-    0.26 * brace + 0.98 * lower + settle * (nice ? -0.085 : 0.05),
+    -0.105 * ready + 0.26 * brace + 0.98 * lower + settle * (nice ? -0.085 : 0.05),
   )
   const hips = pitchFrame(
     axes(hipYaw, lateral),
-    0.16 * brace + 0.84 * lower + settle * (nice ? 0.055 : -0.025),
+    -0.08 * ready + 0.16 * brace + 0.84 * lower + settle * (nice ? 0.055 : -0.025),
   )
-  const head = pitchFrame(axes(yaw, lateral * 0.43), 0.12 * brace + 0.95 * lower)
+  const head = pitchFrame(
+    axes(yaw + 0.55 * ready, lateral * 0.43),
+    -0.085 * ready + 0.12 * brace + 0.95 * lower,
+  )
   const heading = axes(yaw, 0)
   const root = add(
     [0, 10 + 19.609 * lower, 0],
@@ -119,18 +127,33 @@ export function pose(r, time, drag = 0, home = false) {
     const shoulder = add(shoulders, out, 18)
     const lead = sign === leadArm
     const catchHand = smooth((fall - 0.14 - (lead ? 0 : 0.065)) / 0.2)
-    const spread = release * (1 - catchHand)
+    // Let the pushing hand leave after its partner. Keep the launch time
+    // independent of the number of turns already earned on a fast swipe.
+    const lift = smooth(t / (sign === dir ? 0.165 : 0.12))
+    const spread = lift * (1 - catchHand)
     const reach = 28 - 25 * pull + settle * (nice ? 2 + 6 * sign : 10) + (3 * Math.abs(tilt)) / 18
-    const free = add(add(shoulder, out, reach), chest.front, 31 - 4 * pull)
-    free[1] += settle * (nice ? sign * 11 : -6) + 9 + 16 * pull + 4 * sign * sin(t * 7)
-    const plant = fall ? heading : axes(yaw * release, 0)
+    const free = add(
+      add(shoulder, out, reach),
+      chest.front,
+      31 - 4 * pull + sign * dir * 3.6 * (1 - brake),
+    )
+    free[1] +=
+      settle * (nice ? sign * 11 : -6) +
+      9 +
+      16 * pull +
+      sign * (5.6 * sin(t * 5.8) + 4.6 * dir * (1 - brake))
+    const plant = fall ? heading : axes(yaw * release + stance, 0)
     // When turning away from the fall, reach beside the ribs and back.
     // The hands stay on their anatomical sides even in profile.
     const behind = fall && lead ? smooth((-side * sin(stopYaw) - 0.3) / 0.55) : 0
-    const palm = add(scale(plant.right, sign * 30), plant.front, 18 - 34 * behind)
+    const palm = add(
+      scale(plant.right, sign * (30 + 12 * ready)),
+      plant.front,
+      18 - 6 * ready - 34 * behind,
+    )
     palm[1] = 3
     const wrist = mix(palm, free, spread)
-    const joint = elbow(shoulder, wrist, add(out, chest.front, -0.85))
+    const joint = elbow(shoulder, wrist, add(out, chest.front, -0.85 - 0.68 * ready))
     const fan = 0.28 + 0.75 * behind * catchHand
     const fingers = unit([
       sin(shoulderYaw) + sign * fan * cos(shoulderYaw),
@@ -143,7 +166,8 @@ export function pose(r, time, drag = 0, home = false) {
     const open =
       Math.max(
         0.13,
-        0.73 -
+        0.73 +
+          (sign > 0 ? 0.14 : 0.005) * ready -
           0.78 * Math.abs(lean) -
           0.42 * pull -
           0.16 * fast * release +
@@ -151,10 +175,15 @@ export function pose(r, time, drag = 0, home = false) {
       ) *
         (1 - drop) +
       0.13 * drop
-    const bend = (sign > 0 ? 1.04 : 0.24) + pull * 0.83
-    const pitch = (bend * 0.67 + 0.06 * sin(phase * 4)) * (1 - drop) + 1.86 * drop
+    const bend = (sign > 0 ? 1.04 + 0.31 * ready : 0.24) + pull * 0.83
+    const pitch =
+      (bend * 0.67 - (sign > 0 ? 0.12 : 0.13) * ready + 0.06 * sin(phase * 4)) * (1 - drop) +
+      1.86 * drop
     const axis = add(scale(hips.axis, cos(open)), hips.right, sign * sin(open))
-    const leg = (a) => add(scale(axis, cos(a)), hips.front, sin(a))
+    const outward = add(scale(hips.right, sign * cos(open)), hips.axis, -sin(open))
+    const rotate = (sign > 0 ? 0.93 : -0.85) * ready + sign * 0.19 * release * (1 - brake)
+    const forward = add(scale(hips.front, cos(rotate)), outward, sin(rotate))
+    const leg = (a) => add(scale(axis, cos(a)), forward, sin(a))
     const knee = add(hip, leg(pitch), 42)
     const shinAngle = pitch - bend * (1 - drop) - 1.18 * drop - 2.2 * drop * (1 - drop)
     const shin = leg(shinAngle)

@@ -64,3 +64,62 @@ for (const side of ['left', 'right'])
   }
 assert(maxY < 190)
 console.log({ frames, maxX, maxY, minY })
+
+// The trouser legs share a curved seam from front to back. It must stay
+// closed while the knees point in different directions, even under boost.
+let seamFrames = 0
+for (const direction of [-1, 1]) {
+  const r = new Round({ speed: 2.4, direction }, () => ['left', 'upper'])
+  r.drag = direction
+  const states = [pose(null, 0, 0, true), pose(null, 0, direction)]
+  for (let frame = 0; frame <= 108; frame++) {
+    const time = frame / 30
+    r.advance(time, frame === 15 ? { action: 'boost' } : null)
+    states.push(pose(r, time))
+  }
+  for (const p of states) {
+    const { vertices, ranges, printUV, gloss } = model(p)
+    assert.equal(printUV.length, (vertices.length / 9) * 2)
+    assert.equal(gloss.length, vertices.length / 9)
+    for (let j = 11; j <= 25; j++) {
+      const right = ranges.leg1[0] + j * 9
+      const left = ranges['leg-1'][0] + ((54 - j) % 36) * 9
+      for (let axis = 0; axis < 3; axis++) {
+        assert(Math.abs(vertices[right + axis] - vertices[left + axis]) < 1e-4)
+      }
+    }
+    seamFrames++
+  }
+}
+console.log('Continuous trouser seam', seamFrames)
+
+// A rear landing used to pull the centre seam into a sharp peak. Measure
+// the silhouette along the camera's vertical axis in the folded pose.
+const rear = new Round({ speed: 1.32, direction: 1 }, () => ['left', 'lower'])
+rear.advance(3)
+rear.turns = 2.5 - rear.speed * 0.145
+for (const dt of [0.84, 0.9, 1]) {
+  const { vertices: v } = model(pose(rear, rear.time + dt))
+  let middle = -Infinity,
+    left = -Infinity,
+    right = -Infinity
+  for (let i = 0; i < v.length; i += 9) {
+    const x = v[i]
+    const y = v[i + 1] - 0.145 * v[i + 2]
+    if (Math.abs(x) < 1) middle = Math.max(middle, y)
+    if (x > -6 && x < -3) left = Math.max(left, y)
+    if (x > 3 && x < 6) right = Math.max(right, y)
+  }
+  assert(middle - Math.min(left, right) < 2, 'rear seam spike')
+}
+
+// The shadow proxy must index the same animated positions as the camera.
+const geometry = model(pose(null, 0, 0, true))
+assert(geometry.shadowIndices.length > 0 && geometry.shadowIndices.length % 3 === 0)
+assert(geometry.shadowIndices.length < geometry.indices.length / 3)
+assert(geometry.shadowIndices.every((i) => i < geometry.vertices.length / 9))
+console.log(
+  'Camera / shadow triangles',
+  geometry.indices.length / 3,
+  geometry.shadowIndices.length / 3,
+)

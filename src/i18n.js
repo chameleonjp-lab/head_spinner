@@ -1,0 +1,41 @@
+const fields =
+  'language title best unit name privacy play share rank lab swipe boost tap portrait resume result record again home reload close offline loading empty failed retry sent sound copy copied hook'.split(
+    ' ',
+  )
+const translations = {
+  ja: '日本語|ヘッドスピナー|自己ベスト|回転|名前（任意）|名前を入れると名前と記録がランキングに公開されます。空欄でも遊べます。|遊ぶ|Xでシェア|ランキング|実験場|左右にスワイプでスタート|加速|反対側の円をタップ|縦向きにしてください|再開|今回の記録|更新！|もう一度|ホーム|再読み込み|閉じる|ランキングは未接続です|通信中…|記録はまだありません|通信に失敗しました|再送|送信済み|効果音|コピー|コピーしました|横に払って回し、傾いたら反対側をタップ！',
+  en: 'English|Head Spinner|Personal best|spins|Name (optional)|Enter a name to publish it and your score on the leaderboard. Leave blank to play anonymously.|Play|Share on X|Leaderboard|Lab|Swipe left or right to start|Boost|Tap the opposite circle|Turn your phone upright|Resume|Your score|New best!|Play again|Home|Reload|Close|Leaderboard not connected|Connecting…|No scores yet|Connection failed|Retry|Sent|Sound|Copy|Copied|Swipe to spin. Tap the opposite side when you lean!',
+  es: 'Español|Head Spinner|Récord personal|vueltas|Nombre (opcional)|Si escribes tu nombre, se publicará con tu puntuación en la clasificación. Puedes dejarlo en blanco.|Jugar|Compartir en X|Clasificación|Laboratorio|Desliza a izquierda o derecha|Acelerar|Toca el círculo opuesto|Pon el teléfono en vertical|Continuar|Tu puntuación|¡Nuevo récord!|Otra vez|Inicio|Recargar|Cerrar|Clasificación sin conectar|Conectando…|Aún no hay resultados|Error de conexión|Reintentar|Enviado|Sonido|Copiar|Copiado|Desliza para girar. ¡Toca el lado opuesto al inclinarte!',
+  'pt-BR':
+    'Português (BR)|Head Spinner|Recorde pessoal|giros|Nome (opcional)|Se digitar um nome, ele e sua pontuação serão publicados no ranking. Pode deixar em branco.|Jogar|Compartilhar no X|Ranking|Laboratório|Deslize para a esquerda ou direita|Acelerar|Toque no círculo oposto|Coloque o celular na vertical|Continuar|Sua pontuação|Novo recorde!|Jogar de novo|Início|Recarregar|Fechar|Ranking desconectado|Conectando…|Sem pontuações|Falha na conexão|Tentar de novo|Enviado|Som|Copiar|Copiado|Deslize para girar. Ao inclinar, toque no lado oposto!',
+  'zh-Hans':
+    '简体中文|头转高手|个人最佳|圈|名字（选填）|填写后，名字和成绩将在排行榜公开。留空也可以玩。|开始游戏|分享到 X|排行榜|实验室|左右滑动开始|加速|点击反方向的圆圈|请竖屏操作|继续|本次成绩|新纪录！|再来一次|首页|重新加载|关闭|排行榜尚未连接|连接中…|暂无成绩|连接失败|重试|已发送|音效|复制|已复制|横滑旋转，倾斜时点击另一侧！',
+  fr: 'Français|Head Spinner|Record personnel|tours|Nom (facultatif)|Votre nom et votre score seront publics au classement si vous indiquez un nom. Vous pouvez laisser ce champ vide.|Jouer|Partager sur X|Classement|Labo|Balayez à gauche ou à droite|Accélérer|Touchez le cercle opposé|Tenez le téléphone à la verticale|Reprendre|Votre score|Nouveau record !|Rejouer|Accueil|Recharger|Fermer|Classement non connecté|Connexion…|Aucun score|Échec de connexion|Réessayer|Envoyé|Son|Copier|Copié|Balayez pour tourner. Touchez le côté opposé en cas de déséquilibre !',
+  de: 'Deutsch|Head Spinner|Bestleistung|Drehungen|Name (optional)|Wenn du einen Namen angibst, erscheinen Name und Punktzahl in der Rangliste. Du kannst das Feld leer lassen.|Spielen|Auf X teilen|Rangliste|Labor|Zum Start seitlich wischen|Beschleunigen|Tippe auf den Kreis gegenüber|Halte dein Handy hochkant|Fortsetzen|Dein Ergebnis|Neuer Rekord!|Nochmal|Startseite|Neu laden|Schließen|Rangliste nicht verbunden|Verbinden…|Noch keine Ergebnisse|Verbindung fehlgeschlagen|Erneut versuchen|Gesendet|Ton|Kopieren|Kopiert|Wische zum Drehen. Kippst du, tippe auf die Gegenseite!',
+  ko: '한국어|헤드 스피너|개인 최고|회전|이름 (선택)|이름을 입력하면 이름과 기록이 순위표에 공개됩니다. 비워 두어도 됩니다.|플레이|X에 공유|순위표|실험실|좌우로 밀어 시작|가속|반대쪽 원을 탭하세요|세로로 돌려 주세요|계속|이번 기록|신기록!|다시 하기|홈|새로고침|닫기|순위표 연결 전입니다|연결 중…|기록 없음|연결 실패|다시 시도|전송 완료|효과음|복사|복사 완료|옆으로 밀어 돌리고 기울면 반대쪽을 탭하세요!',
+  ru: 'Русский|Head Spinner|Личный рекорд|оборотов|Имя (необязательно)|Если указать имя, оно и результат появятся в рейтинге. Можно оставить поле пустым.|Играть|Поделиться в X|Рейтинг|Лаборатория|Проведите влево или вправо|Ускорение|Нажмите на круг напротив|Поверните телефон вертикально|Продолжить|Ваш результат|Рекорд!|Ещё раз|Главная|Обновить|Закрыть|Рейтинг не подключён|Соединение…|Пока нет результатов|Ошибка связи|Повторить|Отправлено|Звук|Копировать|Скопировано|Проведите вбок для вращения. При наклоне нажмите с другой стороны!',
+  it: 'Italiano|Head Spinner|Record personale|giri|Nome (facoltativo)|Se inserisci il nome, apparirà con il punteggio in classifica. Puoi lasciare il campo vuoto.|Gioca|Condividi su X|Classifica|Laboratorio|Scorri a sinistra o a destra|Accelera|Tocca il cerchio opposto|Metti il telefono in verticale|Riprendi|Punteggio|Nuovo record!|Rigioca|Inizio|Ricarica|Chiudi|Classifica non collegata|Connessione…|Nessun punteggio|Connessione non riuscita|Riprova|Inviato|Audio|Copia|Copiato|Scorri per girare. Se ti inclini, tocca il lato opposto!',
+  'zh-Hant':
+    '繁體中文|頭轉高手|個人最佳|圈|名字（選填）|填寫後，名字和成績會在排行榜公開。留空也能玩。|開始遊戲|分享到 X|排行榜|實驗室|左右滑動開始|加速|點一下反方向的圓圈|請直向使用手機|繼續|本次成績|新紀錄！|再玩一次|首頁|重新載入|關閉|排行榜尚未連線|連線中…|尚無成績|連線失敗|重試|已送出|音效|複製|已複製|橫滑旋轉，傾斜時點擊另一側！',
+  id: 'Bahasa Indonesia|Head Spinner|Rekor pribadi|putaran|Nama (opsional)|Jika diisi, nama dan skor akan ditampilkan di papan peringkat. Boleh dikosongkan.|Main|Bagikan di X|Peringkat|Lab|Geser ke kiri atau kanan|Percepat|Ketuk lingkaran di sisi seberang|Tegakkan ponsel|Lanjutkan|Skor Anda|Rekor baru!|Main lagi|Beranda|Muat ulang|Tutup|Peringkat belum terhubung|Menghubungkan…|Belum ada skor|Koneksi gagal|Coba lagi|Terkirim|Suara|Salin|Disalin|Geser untuk berputar. Saat miring, ketuk sisi seberang!',
+  tr: 'Türkçe|Head Spinner|Kişisel rekor|tur|Ad (isteğe bağlı)|Ad girersen adın ve puanın sıralamada yayımlanır. Boş bırakabilirsin.|Oyna|X’te paylaş|Sıralama|Laboratuvar|Sağa veya sola kaydır|Hızlan|Karşıdaki daireye dokun|Telefonu dik tut|Devam et|Puanın|Yeni rekor!|Tekrar oyna|Ana sayfa|Yenile|Kapat|Sıralama bağlı değil|Bağlanıyor…|Henüz puan yok|Bağlantı hatası|Yeniden dene|Gönderildi|Ses|Kopyala|Kopyalandı|Dönmek için kaydır. Eğilince karşı tarafa dokun!',
+  vi: 'Tiếng Việt|Head Spinner|Kỷ lục cá nhân|vòng|Tên (không bắt buộc)|Nếu nhập tên, tên và điểm của bạn sẽ hiện công khai trên bảng xếp hạng. Có thể để trống.|Chơi|Chia sẻ lên X|Xếp hạng|Phòng thử nghiệm|Vuốt sang trái hoặc phải|Tăng tốc|Chạm vào vòng tròn đối diện|Giữ điện thoại theo chiều dọc|Tiếp tục|Điểm của bạn|Kỷ lục mới!|Chơi lại|Trang chủ|Tải lại|Đóng|Chưa kết nối bảng xếp hạng|Đang kết nối…|Chưa có điểm|Lỗi kết nối|Thử lại|Đã gửi|Âm thanh|Sao chép|Đã sao chép|Vuốt để xoay. Khi nghiêng, chạm vào phía đối diện!',
+  th: 'ไทย|Head Spinner|สถิติส่วนตัว|รอบ|ชื่อ (ไม่บังคับ)|หากใส่ชื่อ ชื่อและคะแนนจะแสดงต่อสาธารณะบนกระดานอันดับ เว้นว่างได้|เล่น|แชร์บน X|อันดับ|ห้องทดลอง|ปัดซ้ายหรือขวาเพื่อเริ่ม|เร่งความเร็ว|แตะวงกลมฝั่งตรงข้าม|ถือโทรศัพท์แนวตั้ง|เล่นต่อ|คะแนนครั้งนี้|สถิติใหม่!|เล่นอีกครั้ง|หน้าหลัก|โหลดใหม่|ปิด|ยังไม่ได้เชื่อมต่ออันดับ|กำลังเชื่อมต่อ…|ยังไม่มีคะแนน|เชื่อมต่อไม่สำเร็จ|ลองอีกครั้ง|ส่งแล้ว|เสียง|คัดลอก|คัดลอกแล้ว|ปัดเพื่อหมุน เมื่อเอียงให้แตะฝั่งตรงข้าม!',
+}
+export const languages = Object.fromEntries(
+  Object.entries(translations).map(([id, s]) => {
+    const values = s.split('|')
+    if (values.length !== fields.length) throw Error(id)
+    return [id, Object.fromEntries(fields.map((key, i) => [key, values[i]]))]
+  }),
+)
+export function locale(saved, browser) {
+  if (Object.hasOwn(languages, saved)) return saved
+  for (const id of browser) {
+    const [base] = id.toLowerCase().split('-')
+    if (base === 'pt') return 'pt-BR'
+    if (base === 'zh') return /hant|tw|hk|mo/i.test(id) ? 'zh-Hant' : 'zh-Hans'
+    if (Object.hasOwn(languages, base)) return base
+  }
+  return 'en'
+}

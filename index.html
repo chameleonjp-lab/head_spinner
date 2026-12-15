@@ -1,11 +1,82 @@
 <!doctype html>
 <html lang="ja">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1014" />
   <title>ヘッドスピナー</title>
-</head>
-<body>
-  <h1>ヘッドスピナー</h1>
-</body>
+  <link rel="stylesheet" href="style.css" />
+  <body>
+    <main>
+      <section id="home">
+        <header>
+          <select aria-label="Language" id="language"></select>
+          <div><button id="mute">◖))</button><input type="range" id="volume" max="100" /></div>
+        </header>
+        <h1><em>HEAD</em> SPINNER</h1>
+        <b id="title">ヘッドスピナー</b>
+        <div id="hero"></div>
+        <div class="panel">
+          <div class="best">
+            <span data-t="best">自己ベスト</span> <strong>0</strong> <span data-t="unit">回転</span>
+          </div>
+          <input id="name" maxlength="24" placeholder="名前（任意）" />
+          <small data-t="privacy">名前を入れると名前と記録が公開されます。空欄でも遊べます。</small>
+          <button class="primary" id="play" disabled data-t="play">遊ぶ</button>
+          <nav>
+            <button class="share" data-t="share">Xでシェア</button
+            ><button class="rank" data-t="rank">ランキング</button
+            ><button class="lab" data-t="lab">実験場</button>
+          </nav>
+        </div>
+      </section>
+      <section id="game" hidden>
+        <div id="hud">
+          <div><output>0</output> <span data-t="unit">回転</span></div>
+          <div id="judge"></div>
+        </div>
+        <div id="arena">
+          <div id="studio">
+            <div id="wall"></div>
+            <div id="floor"></div>
+            <canvas></canvas>
+          </div>
+          <div id="mark" hidden><div></div></div>
+        </div>
+        <footer>
+          <b id="hint" data-t="swipe">左右にスワイプでスタート</b
+          ><button class="primary" id="boost" hidden data-t="boost">加速</button>
+        </footer>
+        <div id="paused" hidden>
+          <p data-t="portrait">縦向きにしてください</p>
+          <button id="resume" data-t="resume">再開</button>
+        </div>
+      </section>
+      <section id="result" hidden>
+        <h2 data-t="result">今回の記録</h2>
+        <div><output>0</output> <span data-t="unit">回転</span></div>
+        <div class="best">
+          <span data-t="best">自己ベスト</span> <strong>0</strong> <span data-t="unit">回転</span>
+          <b id="record" data-t="record">更新！</b>
+        </div>
+        <div id="counts"></div>
+        <div id="status"></div>
+        <button class="rank" data-t="rank">ランキング</button>
+        <div id="board"></div>
+        <button class="primary" id="again" data-t="again">もう一度</button>
+        <nav>
+          <button id="back" data-t="home">ホーム</button
+          ><button class="share" data-t="share">Xでシェア</button
+          ><button class="lab" data-t="lab">実験場</button>
+        </nav>
+      </section>
+      <div id="error" hidden>
+        <button onclick="location.reload()" data-t="reload">再読み込み</button>
+      </div>
+    </main>
+    <dialog>
+      <p></p>
+      <button data-t="close" onclick="this.parentNode.close()">閉じる</button>
+    </dialog>
+    <script type="module" src="src/app.js"></script>
+  </body>
 </html>

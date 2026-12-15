@@ -14,6 +14,11 @@ let targetDrag = 0,
   draw,
   screen,
   round,
+  accepted,
+  visibleAt,
+  inputFloor,
+  endTone,
+  timeoutTone,
   paused,
   gesture,
   drag = 0,
@@ -22,6 +27,8 @@ let targetDrag = 0,
   lastFrame = 0
 const fingers = new Set()
 const now = () => performance.now() * 0.001
+// DOMHighResTimeStamp, including older Safari's epoch-based events.
+const stamp = (e) => (e.timeStamp > 1e12 ? e.timeStamp - performance.timeOrigin : e.timeStamp)
 const landscape = () => matchMedia('(orientation:landscape) and (pointer:coarse)').matches
 function show(id) {
   screen = id
@@ -33,7 +40,10 @@ function show(id) {
   window.scrollTo(0, 0)
   gesture = null
   targetDrag = drag = 0
-  round = null
+  accepted = round = null
+  visibleAt = Infinity
+  inputFloor = performance.now()
+  endTone = timeoutTone = false
   clock = 0
   paused = false
   $('#paused').hidden = true
@@ -54,7 +64,7 @@ function paint() {
     $('#hint').hidden = !!round
     const m = round?.mark,
       j = round?.judgment
-    const word = j && clock - j.at < 0.4 ? j.word : ''
+    const word = j && (round.end || clock - j.at < 0.4) ? j.word : ''
     const message = word || (!j && m ? labels.tap : '')
     if (judge.textContent !== message) {
       judge.dataset.grade = word
@@ -69,41 +79,71 @@ function paint() {
     }
   }
   if (!round) drag += (targetDrag - drag) * 0.55
-  draw(round, round ? clock : now(), drag, screen === 'home')
+  try {
+    draw(round, round ? clock : now(), drag, screen === 'home')
+    if (round?.mark && !round.end && visibleAt === Infinity) {
+      visibleAt = performance.now()
+      sound('tilt')
+    }
+  } catch {
+    fail('graphics')
+  }
 }
-function advance(input) {
-  if (!round || paused) return
-  clock = Math.max(clock, now() - start)
-  const before = round.judgment,
-    old = round.mark,
-    end = round.end
-  round.advance(clock, input, arena.getBoundingClientRect())
-  if (input?.action === 'boost' && !round.end) sound('boost')
-  if (old !== round.mark && round.mark) sound('tilt')
-  if (before !== round.judgment) sound(round.judgment.word)
-  if (end && clock - end.at >= 0.24 && !round.endTone) {
+function advance() {
+  if (!accepted || paused) return
+  clock = Math.max(accepted.time, (performance.now() - start) / 1000)
+  round = accepted.preview(clock)
+  if (!round.end) return
+  const fall = clock - round.end.at
+  // Let queued contact tasks run before the timeout cue. A missed tap
+  // already played its own sound, even if its label has since faded.
+  if (!round.mark.misses && !timeoutTone && fall >= 0.1) {
+    sound('bad')
+    timeoutTone = true
+  }
+  if (!endTone && fall >= 0.34) {
     sound('end')
-    round.endTone = true
+    endTone = true
   }
-  if (!end && round.end) {
-    const score = round.end.score
-    finished(round.end)
-    $('#result output').textContent = score
-    $('#counts').replaceChildren(
-      ...Object.entries(round.counts).map(([word, count]) => {
-        const div = document.createElement('div')
-        div.innerHTML = '<b data-grade="' + word + '">' + word + '</b>' + count
-        return div
-      }),
-    )
-  }
+}
+function contact(ms, input, rect) {
+  if (ms < inputFloor || accepted.end) return
+  // Compare on the original ms timeline to avoid rounding an exact
+  // deadline down when subtracting a large time origin.
+  const limit = round.mark?.deadline
+  const time = (ms - start) / 1000
+  if (limit !== undefined && ms >= start + limit * 1000) return
+  if (input.action === 'tap' && ms < visibleAt) return
+  inputFloor = ms
+  const previous = accepted.judgment
+  accepted.advance(time, input, rect)
+  if (input.action === 'boost' && !accepted.end) sound('boost')
+  if (accepted.judgment !== previous && !(timeoutTone && accepted.judgment.word === 'bad'))
+    sound(accepted.judgment.word)
+  if (input.action === 'tap' && !accepted.mark) visibleAt = Infinity
+  if (!accepted.end && input.action === 'tap') endTone = timeoutTone = false
+  advance()
+}
+function result() {
+  const score = round.end.score
+  finished(round.end)
+  $('#result output').textContent = score
+  $('#counts').replaceChildren(
+    ...Object.entries(round.counts).map(([word, count]) => {
+      const div = document.createElement('div')
+      div.innerHTML = '<b data-grade="' + word + '">' + word + '</b>' + count
+      return div
+    }),
+  )
+  show('result')
 }
 function frame() {
   if (!paused && screen !== 'result' && !document.hidden) {
     if (round || now() - lastFrame > 0.034) {
       advance()
-      if (round?.end && clock - round.end.at > 1.07) show('result')
-      else paint()
+      paint()
+      // Commit only once, after the last successful landing frame.
+      if (round?.end && clock - round.end.at > 1.07 && !paused) result()
       lastFrame = now()
     }
   }
@@ -122,7 +162,8 @@ function pause() {
 }
 $('#resume').onclick = () => {
   if (landscape() || document.hidden || !$('#error').hidden) return
-  start = now() - clock
+  inputFloor = performance.now()
+  start = inputFloor - clock * 1000
   paused = false
   $('#paused').hidden = true
   paint()
@@ -144,8 +185,18 @@ window.addEventListener('resize', () => {
   else paint()
 })
 document.addEventListener('pointerdown', (e) => {
+  const ms = stamp(e)
+  if (fingers.has(e.pointerId) || ms < inputFloor) return
   fingers.add(e.pointerId)
-  if (screen !== 'game' || paused || fingers.size !== 1 || !e.isPrimary || e.button !== 0 || round?.end)
+  if (
+    screen !== 'game' ||
+    paused ||
+    fingers.size !== 1 ||
+    !e.isPrimary ||
+    e.button !== 0 ||
+    !draw ||
+    document.hidden
+  )
     return
   const rect = arena.getBoundingClientRect()
   if (arena.contains(e.target)) {
@@ -155,14 +206,14 @@ document.addEventListener('pointerdown', (e) => {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
-        at: e.timeStamp,
+        at: ms,
         width: rect.width,
         height: rect.height,
       }
-    } else if (!marker.hidden) {
-      advance({ action: 'tap', x: e.clientX - rect.left, y: e.clientY - rect.top })
+    } else {
+      contact(ms, { action: 'tap', x: e.clientX - rect.left, y: e.clientY - rect.top }, rect)
     }
-  } else if (e.target === boost && round) advance({ action: 'boost' })
+  } else if (e.target === boost && round) contact(ms, { action: 'boost' }, rect)
 })
 document.addEventListener('pointermove', (e) => {
   if (gesture?.id === e.pointerId) targetDrag = Math.max(-1, Math.min(1, (e.clientX - gesture.x) / 100))
@@ -179,12 +230,12 @@ function release(e) {
     width: g.width,
     dx: e.clientX - g.x,
     dy: e.clientY - g.y,
-    duration: (e.timeStamp - g.at) / 1000,
+    duration: (stamp(e) - g.at) / 1000,
   })
   if (!launch.direction) return
-  round = new Round(launch)
-  start = now()
-  round.phase = start
+  accepted = round = new Round(launch)
+  inputFloor = start = stamp(e)
+  round.phase = start / 1000
   round.drag = drag
   started()
   sound('start')
@@ -203,20 +254,25 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
   })
 $('#play').onclick = $('#again').onclick = () => show('game')
 $('#back').onclick = () => show('home')
-const fail = () => {
+function fail(key) {
   silence()
   paused = true
-  gesture = null
+  draw = gesture = accepted = round = null
+  $('#play').disabled = true
+  $('#preparing').hidden = true
+  $('#error p').textContent = labels[key]
   $('#error').hidden = false
 }
-canvas.addEventListener('webglcontextlost', fail)
+canvas.addEventListener('webglcontextlost', () => fail('graphics'))
 show('home')
 try {
   draw = await stage(canvas)
   paint()
-  $('#play').disabled = false
-  requestAnimationFrame(frame)
+  if (draw && $('#error').hidden) {
+    $('#preparing').hidden = true
+    $('#play').disabled = false
+    requestAnimationFrame(frame)
+  }
 } catch (error) {
-  console.error(error)
-  fail()
+  fail(['network', 'corrupt'].includes(error.message) ? error.message : 'graphics')
 }

@@ -246,7 +246,7 @@ output {
   position: absolute;
   transform: translate(-50%, -50%);
   box-shadow:
-    inset 0 0 0 2px white,
+    inset 0 0 0 3px white,
     0 2px 15px #111a;
   display: grid;
   place-items: center;
@@ -261,10 +261,10 @@ output {
 #mark:after {
   content: '';
   position: absolute;
-  inset: -8px;
+  inset: -10px;
   border-radius: 50%;
-  background: conic-gradient(var(--lime) var(--arc), transparent 0);
-  mask: radial-gradient(closest-side, transparent 91%, black 92%);
+  background: conic-gradient(#ffb454 var(--arc), transparent 0);
+  mask: radial-gradient(closest-side, transparent 95%, black 96%);
 }
 footer {
   height: 92px;

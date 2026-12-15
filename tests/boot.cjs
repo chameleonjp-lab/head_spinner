@@ -1,0 +1,88 @@
+const assert = require('node:assert/strict')
+const pw = require('playwright')
+async function run(engine) {
+  const b = await pw[engine].launch(
+    engine === 'webkit' && process.env.WK ? { executablePath: process.env.WK } : {},
+  )
+  try {
+    const p = await b.newPage({
+      viewport: { width: 320, height: 568 },
+      locale: 'ja',
+      isMobile: true,
+      hasTouch: true,
+    })
+    p.setDefaultTimeout(13000)
+    await p.addInitScript(() => {
+      const mode = sessionStorage.testMode
+      sessionStorage.removeItem('testMode')
+      if (mode === 'stall') {
+        const fetch = window.fetch
+        window.fetch = async (url, options) => {
+          const response = await fetch(url, options)
+          if (String(url).endsWith('head.bin')) {
+            const bytes = await response.arrayBuffer()
+            response.arrayBuffer = () =>
+              new Promise((resolve) => {
+                window.deliver = () => resolve(bytes)
+              })
+          }
+          return response
+        }
+      }
+      if (mode === 'webgl') HTMLCanvasElement.prototype.getContext = () => null
+    })
+    await p.goto('http://127.0.0.1:3000/')
+    await p.waitForSelector('#play:enabled')
+    for (const lang of await p.locator('option').evaluateAll((options) => options.map((o) => o.value))) {
+      await p.selectOption('#language', lang)
+      assert.notEqual(
+        await p.getAttribute('#mute', 'aria-label'),
+        await p.getAttribute('#volume', 'aria-label'),
+      )
+      assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth))
+    }
+    await p.selectOption('#language', 'ja')
+    assert((await p.textContent('small')).includes('この端末'))
+    for (const [mode, message] of [
+      ['stall', '通信'],
+      ['corrupt', '破損'],
+      ['webgl', '3D'],
+    ]) {
+      if (mode === 'corrupt')
+        await p.route('**/head.bin', (route) => route.fulfill({ body: 'bad mesh' }), { times: 1 })
+      await p.evaluate((mode) => (sessionStorage.testMode = mode), mode)
+      await p.reload({ waitUntil: 'domcontentloaded' })
+      if (mode === 'stall') {
+        await p.waitForSelector('#preparing')
+        assert(await p.isDisabled('#play'))
+      }
+      await p.waitForSelector('#error')
+      assert((await p.textContent('#error')).includes(message))
+      if (mode === 'stall') {
+        await p.evaluate(() => deliver())
+        await p.waitForTimeout(200)
+        assert.equal(await p.locator('#studio i').count(), 0)
+      }
+      assert(await p.isDisabled('#play'))
+      await p.tap('#error button')
+      await p.waitForSelector('#play:enabled')
+      assert.equal(await p.locator('#studio i').count(), 6)
+    }
+    await p.tap('#play')
+    await p.mouse.move(55, 310)
+    await p.mouse.down()
+    await p.mouse.move(250, 310)
+    await p.waitForTimeout(100)
+    await p.mouse.up()
+    await p.waitForSelector('#boost')
+    await p.waitForSelector('#boost', { state: 'hidden' })
+    await p.evaluate(() => document.querySelector('canvas').dispatchEvent(new Event('webglcontextlost')))
+    await p.waitForSelector('#error')
+    await p.waitForTimeout(1200)
+    assert.equal(await p.evaluate(() => localStorage.getItem('head-spinner.best')), null)
+    console.log(engine, 'boot PASS')
+  } finally {
+    await b.close()
+  }
+}
+run(process.argv[2])

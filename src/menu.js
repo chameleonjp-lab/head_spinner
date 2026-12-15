@@ -18,7 +18,9 @@ function localize() {
   document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = labels[el.dataset.t]))
   name.placeholder = labels.name
   name.setAttribute('aria-label', labels.name)
-  for (const el of [$('#mute'), $('#volume')]) el.setAttribute('aria-label', labels.sound)
+  $('#mute').setAttribute('aria-label', labels.mute)
+  $('#volume').setAttribute('aria-label', labels.volume)
+  if (!config.api) $('small[data-t="privacy"]').textContent = labels.local
 }
 for (const [key, l] of Object.entries(languages)) language.add(new Option(l.language, key))
 language.value = locale(load('language', ''), navigator.languages)

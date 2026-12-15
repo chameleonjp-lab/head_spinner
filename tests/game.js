@@ -16,17 +16,18 @@ function match(actual, expected, key = '') {
   } else assert.equal(actual, expected)
 }
 for (const c of cases.swipes) match(swipe(c), c.expect)
-for (const c of cases.motion)
-  for (const hz of [30, 60, 120]) {
-    const events = [...c.boostAt]
-    for (let i = 1; i / hz < c.until; i++) events.push(i / hz)
-    const m = new Round({ speed: c.initialSpeed, direction: 1 })
-    m.next = Infinity
-    for (const t of new Set(events.sort((a, b) => a - b)))
-      m.advance(t, c.boostAt.includes(t) ? { action: 'boost' } : null)
-    m.advance(c.until)
-    match(m, c.expect)
-  }
+for (const direction of [-1, 1])
+  for (const c of cases.motion)
+    for (const hz of [30, 60, 120]) {
+      const events = [...c.boostAt]
+      for (let i = 1; i / hz < c.until; i++) events.push(i / hz)
+      const m = new Round({ speed: c.initialSpeed, direction })
+      m.next = Infinity
+      for (const t of new Set(events.sort((a, b) => a - b)))
+        m.advance(t, c.boostAt.includes(t) ? { action: 'boost' } : null)
+      m.advance(c.until)
+      match(m, c.expect)
+    }
 for (const c of cases.curve) match(curve(c.speed), c.expect)
 for (const c of cases.radius) match(grade(curve(c.speed), c.distance), c.expect)
 const { stage, choices, inputs, expect } = cases.round
@@ -74,3 +75,20 @@ for (const degrees of [359, 360, 719, 720]) {
   assert.equal(r.boosts.length, 0)
 }
 console.log('33 acceptance cases + reverse play and turn boundaries OK')
+
+// Run the same round with speculative redraws interleaved between contacts.
+for (const direction of [-1, 1])
+  for (const hz of [30, 60, 120]) {
+    let i = 0
+    const r = new Round({ ...swipe({ ...stage, ...cases.round.swipe }), direction }, () => choices[i++])
+    let frame = 0
+    for (const input of inputs) {
+      while (frame / hz < input.at) r.preview(frame++ / hz)
+      r.advance(input.at, input, stage)
+    }
+    const projected = r.preview(10)
+    const { first, second, ...end } = expect
+    match({ ...projected.end, endAt: projected.time, turns: projected.turns }, end)
+    assert.equal(i, 2)
+    assert.equal(r.end, null)
+  }

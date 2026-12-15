@@ -11,6 +11,8 @@ const fs = require('fs')
   await p.addInitScript(() => {
     let ms = 0
     Object.defineProperty(performance, 'now', { value: () => ms })
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
+      document.addEventListener(type, (e) => Object.defineProperty(e, 'timeStamp', { value: ms }), true)
     window.time = (t) =>
       new Promise((resolve) => {
         ms = t
@@ -26,13 +28,13 @@ const fs = require('fs')
       await p.mouse.move(80, 400)
       await p.mouse.down()
       await p.mouse.move(240, 400)
-      await p.waitForTimeout(200)
+      await p.evaluate(() => time((1000 * 47) / 30 + 200))
       await p.mouse.up()
     }
     if (i === 64 || i === 92) await p.tap('#boost')
     if (i === 95) await p.tap('#mark')
     if (i === 221) await p.tap('#again')
-    await p.evaluate((t) => time(t), (i * 1000) / 30)
+    await p.evaluate((t) => time(t), (i * 1000) / 30 + (i >= 48 ? 200 : 0))
     await p.screenshot({ type: 'jpeg', quality: 93, path: '.work/clip/' + i + '.jpg' })
   }
   await b.close()

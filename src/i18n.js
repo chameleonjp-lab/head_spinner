@@ -22,9 +22,27 @@ const translations = {
   vi: 'Tiếng Việt|Head Spinner|Kỷ lục cá nhân|vòng|Tên (không bắt buộc)|Nếu nhập tên, tên và điểm của bạn sẽ hiện công khai trên bảng xếp hạng. Có thể để trống.|Chơi|Chia sẻ lên X|Xếp hạng|Phòng thử nghiệm|Vuốt sang trái hoặc phải|Tăng tốc|Chạm vào vòng tròn đối diện|Giữ điện thoại theo chiều dọc|Tiếp tục|Điểm của bạn|Kỷ lục mới!|Chơi lại|Trang chủ|Tải lại|Đóng|Chưa kết nối bảng xếp hạng|Đang kết nối…|Chưa có điểm|Lỗi kết nối|Thử lại|Đã gửi|Âm thanh|Sao chép|Đã sao chép|Vuốt để xoay. Khi nghiêng, chạm vào phía đối diện!',
   th: 'ไทย|Head Spinner|สถิติส่วนตัว|รอบ|ชื่อ (ไม่บังคับ)|หากใส่ชื่อ ชื่อและคะแนนจะแสดงต่อสาธารณะบนกระดานอันดับ เว้นว่างได้|เล่น|แชร์บน X|อันดับ|ห้องทดลอง|ปัดซ้ายหรือขวาเพื่อเริ่ม|เร่งความเร็ว|แตะวงกลมฝั่งตรงข้าม|ถือโทรศัพท์แนวตั้ง|เล่นต่อ|คะแนนครั้งนี้|สถิติใหม่!|เล่นอีกครั้ง|หน้าหลัก|โหลดใหม่|ปิด|ยังไม่ได้เชื่อมต่ออันดับ|กำลังเชื่อมต่อ…|ยังไม่มีคะแนน|เชื่อมต่อไม่สำเร็จ|ลองอีกครั้ง|ส่งแล้ว|เสียง|คัดลอก|คัดลอกแล้ว|ปัดเพื่อหมุน เมื่อเอียงให้แตะฝั่งตรงข้าม!',
 }
+const statusLabels = {
+  ja: '名前と自己ベストはこの端末に保存されます。|消音|音量|ダンサーを読み込み中…|通信に失敗しました。|人物データが破損しています。|この環境では3D表示ができません。',
+  en: 'Your name and best score stay on this device.|Mute|Volume|Loading dancer…|Connection failed.|Dancer data is damaged.|3D rendering unavailable.',
+  es: 'Tu nombre y récord se guardan en este dispositivo.|Silenciar|Volumen|Cargando bailarín…|Error de conexión.|Datos del bailarín dañados.|Vista 3D no disponible.',
+  'pt-BR': 'Nome e recorde ficam neste dispositivo.|Silenciar|Volume|Carregando dançarino…|Falha na conexão.|Dados do dançarino corrompidos.|Exibição 3D indisponível.',
+  'zh-Hans': '名字和最佳成绩保存在本设备上。|静音|音量|正在加载舞者…|连接失败。|舞者数据损坏。|无法显示3D画面。',
+  fr: 'Nom et record restent sur cet appareil.|Couper le son|Volume|Chargement du danseur…|Échec de connexion.|Données du danseur endommagées.|Affichage 3D indisponible.',
+  de: 'Name und Bestleistung bleiben auf diesem Gerät.|Stummschalten|Lautstärke|Tänzer wird geladen…|Verbindung fehlgeschlagen.|Tänzerdaten beschädigt.|3D-Anzeige nicht verfügbar.',
+  ko: '이름과 최고 기록은 이 기기에 저장됩니다.|음소거|음량|댄서 불러오는 중…|연결에 실패했습니다.|댄서 데이터가 손상되었습니다.|3D 표시를 사용할 수 없습니다.',
+  ru: 'Имя и рекорд сохраняются на этом устройстве.|Отключить звук|Громкость|Загрузка танцора…|Ошибка соединения.|Данные танцора повреждены.|3D недоступно.',
+  it: 'Nome e record restano su questo dispositivo.|Disattiva audio|Volume|Caricamento ballerino…|Connessione non riuscita.|Dati del ballerino danneggiati.|Vista 3D non disponibile.',
+  'zh-Hant': '名字和最佳成績儲存在此裝置上。|靜音|音量|正在載入舞者…|連線失敗。|舞者資料損毀。|無法顯示3D畫面。',
+  id: 'Nama dan rekor disimpan di perangkat ini.|Bisukan|Volume|Memuat penari…|Koneksi gagal.|Data penari rusak.|Tampilan 3D tidak tersedia.',
+  tr: 'Ad ve rekor bu cihazda saklanır.|Sessize al|Ses düzeyi|Dansçı yükleniyor…|Bağlantı kurulamadı.|Dansçı verileri bozuk.|3D görüntüleme kullanılamıyor.',
+  vi: 'Tên và kỷ lục được lưu trên thiết bị này.|Tắt tiếng|Âm lượng|Đang tải vũ công…|Lỗi kết nối.|Dữ liệu vũ công bị hỏng.|Không thể hiển thị 3D.',
+  th: 'ชื่อและสถิติจะบันทึกไว้ในอุปกรณ์นี้|ปิดเสียง|ระดับเสียง|กำลังโหลดนักเต้น…|เชื่อมต่อไม่สำเร็จ|ข้อมูลนักเต้นเสียหาย|ไม่สามารถแสดงผล 3D ได้',
+}
+fields.push('local','mute','volume','preparing','network','corrupt','graphics')
 export const languages = Object.fromEntries(
   Object.entries(translations).map(([id, s]) => {
-    const values = s.split('|')
+    const values = (s + '|' + statusLabels[id]).split('|')
     if (values.length !== fields.length) throw Error(id)
     return [id, Object.fromEntries(fields.map((key, i) => [key, values[i]]))]
   }),

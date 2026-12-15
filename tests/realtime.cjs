@@ -57,6 +57,8 @@ async function run(engine, base) {
     await p.tap('#play')
     const cdp = engine === 'chromium' ? await p.context().newCDPSession(p) : null
     for (let i = 0; i < 3; i++) {
+      await p.waitForSelector('#hint')
+      await p.waitForTimeout(300)
       if (cdp) {
         for (const [type, x] of [
           ['touchStart', 60],
@@ -73,9 +75,36 @@ async function run(engine, base) {
         await p.waitForTimeout(70)
         await p.mouse.up()
       }
-      for (let j = 0; j < 4; j++) await p.tap('#boost')
-      await p.tap('#mark')
-      await p.waitForSelector('[data-grade=great]#judge')
+      const center = await p.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const target = document.querySelector('#mark')
+            const observer = new MutationObserver(() => {
+              if (!target.hidden) {
+                observer.disconnect()
+                const r = target.getBoundingClientRect()
+                resolve([r.x + r.width / 2, r.y + r.height / 2])
+              }
+            })
+            observer.observe(target, { attributes: true })
+            setTimeout(() => resolve(null), 3500)
+          }),
+      )
+      if (!center)
+        console.log(
+          i,
+          await p.evaluate(() => [
+            document.body.innerText,
+            samples.frames.slice(-15),
+            samples.draw.slice(-10),
+          ]),
+        )
+      assert(center)
+      await p.touchscreen.tap(...center)
+      await p.touchscreen.tap(201, 810)
+      await p.touchscreen.tap(201, 810)
+      await p.waitForSelector('#again')
+      assert.equal(await p.textContent('#counts div:first-child'), 'great1')
       await p.tap('#again')
       assert.equal(await p.textContent('#hud output'), '0')
     }

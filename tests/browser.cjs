@@ -32,6 +32,8 @@ async function run(engine) {
   await p.addInitScript(() => {
     window.ms = 0
     Object.defineProperty(performance, 'now', { value: () => ms })
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
+      document.addEventListener(type, (e) => Object.defineProperty(e, 'timeStamp', { value: ms }), true)
     window.calls = { start: [], submit: [], top: 0, stored: new Set() }
     window.pending = []
     window.tick = (delta) =>
@@ -75,7 +77,7 @@ async function run(engine) {
     await p.mouse.move(155, 310)
     await p.mouse.down()
     await p.mouse.move(155 + dx, 310 + dy)
-    await p.waitForTimeout(100)
+    await ev(100)
     await p.mouse.up()
     await ev(0)
   }

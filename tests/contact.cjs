@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const pw = require('playwright')
-const base = 'http://127.0.0.1:3000/'
+const base = 'http://127.0.0.1:3000/' + (process.argv[3] || '')
 async function test(engine) {
   const b = await pw[engine].launch(
     engine === 'webkit' && process.env.WK ? { executablePath: process.env.WK } : {},
@@ -67,6 +67,11 @@ async function test(engine) {
         'immediate',
         'input',
         'frame',
+        'exactInput',
+        'lateInput',
+        'previous',
+        'resume',
+        'longBoost',
         'exact',
         'late',
         'miss',
@@ -90,15 +95,36 @@ async function test(engine) {
         const box = el('mark').getBoundingClientRect()
         const x = box.x + box.width / 2,
           y = box.y + box.height / 2
-        let at = start + deadline - 30
-        if (scenario === 'exact') at = start + deadline
-        if (scenario === 'late') at = start + deadline + 0.01
+        if (scenario === 'previous') {
+          fire('down', start - 4500, x, y)
+          fire('up', start - 4490, x, y)
+          if (inspect().judgment) throw Error('old gesture accepted')
+        }
+        let paused = 0
+        if (scenario === 'resume') {
+          Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+          document.dispatchEvent(new Event('visibilitychange'))
+          paused = 12000
+          await tick(ms + paused)
+          delete document.hidden
+          el('resume').click()
+          fire('down', ms - 20, x, y)
+          fire('up', ms, x, y)
+          if (inspect().judgment) throw Error('resume scored')
+        }
+        let at = start + paused + deadline - 30
+        if (scenario.startsWith('exact')) at = start + deadline
+        if (scenario.startsWith('late')) at = start + deadline + 0.01
         if (['early', 'cancel'].includes(scenario)) at = start + 1250
         if (scenario === 'miss') at = start + 1210
-        window.ms = Math.max(ms, at + (scenario === 'immediate' ? 0 : 70))
+        window.ms = Math.max(ms, at + (['immediate', 'miss'].includes(scenario) ? 0 : 70))
         if (['frame', 'exact', 'late', 'boost'].includes(scenario)) await tick(ms)
-        const id = scenario === 'boost' ? 'boost' : 'arena'
+        const id = ['boost', 'longBoost'].includes(scenario) ? 'boost' : 'arena'
         fire('down', at, scenario === 'miss' ? 201 : x, y, id)
+        if (scenario === 'longBoost') {
+          await tick(ms + 300)
+          fire('down', ms, x, y, id)
+        }
         fire('up', ms, x, y, id)
         await tick(scenario === 'miss' ? start + deadline / 2 + 610 : ms)
         const state = inspect()
@@ -111,8 +137,8 @@ async function test(engine) {
           boosts: state.boosts.length,
           premature: records - rows.length,
         }
-        await tick(start + 5500)
-        await tick(start + 6800)
+        await tick(start + paused + 5500)
+        await tick(start + paused + 6800)
         rows.push({ ...row, records, tones: tones.splice(0).join(' ') })
       }
       return rows
@@ -124,8 +150,10 @@ async function test(engine) {
       assert.equal(row.records, i + 1)
       if (['early', 'cancel'].includes(row.scenario))
         assert(!row.end && !row.bad && row.word !== 'great')
-      else if (row.scenario === 'boost') assert.equal(row.boosts, 1)
-      else if (['exact', 'late', 'miss'].includes(row.scenario)) {
+      else if (['boost', 'longBoost'].includes(row.scenario)) {
+        assert.equal(row.boosts, 1)
+        assert.equal(row.tones.split(' ').filter((t) => t === 'boost').length, 1)
+      } else if (['exact', 'late', 'exactInput', 'lateInput', 'miss'].includes(row.scenario)) {
         assert.equal(row.word, 'bad')
         assert(row.end && row.bad === 1)
         assert.equal(row.tones.split(' ').filter((t) => t === 'bad').length, 1)

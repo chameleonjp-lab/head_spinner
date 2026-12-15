@@ -101,17 +101,23 @@ async function run(engine, base) {
       await p.waitForSelector('#hint')
       await p.waitForTimeout(300)
       if (cdp) {
+        // Schedule the physical gesture without adding the renderer's
+        // acknowledgment latency to the duration between touch events.
+        const dispatch = []
         for (const [type, x] of [
           ['touchStart', 60],
           ['touchMove', 290],
           ['touchEnd', null],
         ]) {
-          await cdp.send('Input.dispatchTouchEvent', {
-            type,
-            touchPoints: x ? [{ x, y: 350 }] : [],
-          })
+          dispatch.push(
+            cdp.send('Input.dispatchTouchEvent', {
+              type,
+              touchPoints: x ? [{ x, y: 350 }] : [],
+            }),
+          )
           await p.waitForTimeout(35)
         }
+        await Promise.all(dispatch)
       } else {
         await p.mouse.move(60, 350)
         await p.mouse.down()

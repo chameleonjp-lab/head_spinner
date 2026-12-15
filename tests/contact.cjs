@@ -53,16 +53,18 @@ async function test(engine) {
           requestAnimationFrame(() => requestAnimationFrame(() => done()))
         })
       const el = (id) => document.getElementById(id)
-      const fire = (type, time, x, y, id = 'arena') => {
+      const fire = (type, time, x, y, id = 'arena', pointerId = 1, isPrimary = true) => {
         const e = new PointerEvent('pointer' + type, {
-          pointerId: 1,
-          isPrimary: true,
+          pointerId,
+          isPrimary,
+          pointerType: 'touch',
           bubbles: true,
           clientX: x,
           clientY: y,
         })
         Object.defineProperty(e, 'timeStamp', { value: time })
-        el(id).dispatchEvent(e)
+        const target = id ? el(id) : document.elementFromPoint(x, y)
+        target.dispatchEvent(e)
       }
       const rows = []
       for (const scenario of [
@@ -145,6 +147,74 @@ async function test(engine) {
         await tick(start + paused + 6800)
         rows.push({ ...row, records, tones: tones.splice(0).join(' ') })
       }
+      // Replay overlapping contacts using the visible button and circle. A
+      // second finger is non-primary even if the first one is later lifted.
+      const mid = (id) => {
+        const r = el(id).getBoundingClientRect()
+        return [r.left + r.width / 2, r.top + r.height / 2]
+      }
+      const touch = (id, type, xy, primary = false) => fire(type, ms, ...xy, null, id, primary)
+      el('again').click()
+      fire('down', ms, 40, 340)
+      window.ms += 80
+      fire('up', ms, 300, 340)
+      const start = ms
+      const pad = mid('boost')
+      for (let i = 1; i <= 10; i++) {
+        window.ms = start + 100 * i
+        touch(11, 'down', pad, true)
+        if (i < 10) touch(11, 'up', pad, true)
+      }
+      await tick(start + 1300)
+      const first = mid('mark')
+      touch(11, 'move', first, true)
+      touch(12, 'down', pad)
+      touch(12, 'up', pad)
+      if (inspect().judgment || tones.filter((t) => t === 'boost').length !== 10)
+        throw Error('slide, hold or overlapping boost counted twice')
+      touch(13, 'down', first)
+      touch(11, 'up', pad, true)
+      touch(14, 'down', pad)
+      touch(14, 'cancel', pad)
+      touch(15, 'down', pad)
+      touch(15, 'up', pad)
+      await tick(ms + 10)
+      if (el('judge').dataset.grade !== 'great' || !el('mark').hidden)
+        throw Error('boost blocked balance')
+      // Keep the successful finger down until the next target. No automatic hit.
+      await tick(start + inspect().next * 1000 + 20)
+      if (!inspect().mark || inspect().counts.great !== 1) throw Error('hold scored again')
+      const [x, y] = mid('mark')
+      touch(16, 'down', [x + 34, y])
+      touch(17, 'down', pad)
+      touch(16, 'up', [x + 34, y])
+      touch(17, 'up', pad)
+      touch(13, 'up', first)
+      await tick(ms + 10)
+      if (
+        el('judge').dataset.grade !== 'NICE' ||
+        inspect().counts.bad ||
+        tones.filter((t) => t === 'boost').length !== 13
+      )
+        throw Error('balance blocked boost or changed the hit area')
+      // A simultaneous second tap cannot undo a miss. Releasing the balance
+      // contact alone must allow a retry without interrupting the boost hold.
+      await tick(start + inspect().next * 1000 + 20)
+      const third = mid('mark')
+      const outside = [innerWidth - third[0], third[1]]
+      touch(21, 'down', pad, true)
+      touch(22, 'down', outside)
+      touch(23, 'down', third)
+      touch(23, 'up', third)
+      if (inspect().mark?.misses !== 1 || inspect().counts.bad !== 1)
+        throw Error('overlapping balance attempts were not isolated')
+      touch(22, 'cancel', outside)
+      window.ms += 50
+      touch(24, 'down', third)
+      touch(24, 'up', third)
+      touch(21, 'up', pad, true)
+      if (inspect().mark || inspect().counts.great !== 2 || inspect().counts.bad !== 1)
+        throw Error('cancelled contact blocked retry')
       return rows
     })
     console.table(rows)

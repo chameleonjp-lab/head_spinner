@@ -180,18 +180,25 @@ async function run(engine) {
     assert(coverage > 0.03, 'dancer coverage ' + coverage)
     if (main) {
       await snap('lean')
+      // Two overlapping boost contacts and a slide onto the arena must
+      // never become a balance attempt, even if the first finger lifts.
       await p.evaluate(() => {
         const fire = (id, type, el) =>
           el.dispatchEvent(
-            new PointerEvent(type, { pointerId: id, isPrimary: true, bubbles: true }),
+            new PointerEvent(type, {
+              pointerId: id,
+              pointerType: 'touch',
+              isPrimary: id === 71,
+              bubbles: true,
+            }),
           )
         const pad = document.querySelector('#boost'),
           a = document.querySelector('#arena')
         fire(71, 'pointerdown', pad)
-        fire(72, 'pointerdown', a)
-        fire(71, 'pointerup', pad)
-        fire(73, 'pointerdown', a)
-        fire(73, 'pointerup', a)
+        fire(72, 'pointerdown', pad)
+        fire(71, 'pointermove', a)
+        fire(71, 'pointerup', a)
+        fire(72, 'pointermove', a)
         fire(72, 'pointerup', a)
       })
       await ev(60)

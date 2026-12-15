@@ -1,0 +1,133 @@
+const assert = require('node:assert/strict')
+const pw = require('playwright')
+async function test(engine) {
+  const b = await pw[engine].launch(
+    engine === 'webkit' && process.env.WK ? { executablePath: process.env.WK } : {},
+  )
+  try {
+    const context = await b.newContext({ locale: 'ja' })
+    const base = 'http://127.0.0.1:3000/' + (process.argv[3] || '')
+    const [a, c] = await Promise.all([context.newPage(), context.newPage()])
+    await context.addInitScript(() => {
+      window.writes = 0
+      const set = Storage.prototype.setItem
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'head-spinner.best') writes++
+        set.call(this, k, v)
+      }
+    })
+    const finish = (page, n) =>
+      page.evaluate(async (score) => {
+        const m = await import('./src/menu.js')
+        m.reset()
+        m.started()
+        m.finished({ score })
+        if (navigator.locks) await navigator.locks.request('head-spinner.best', () => {})
+      }, n)
+    const check = async (page, expected) => {
+      const value = await page.evaluate(() => [
+        localStorage.getItem('head-spinner.best'),
+        document.querySelector('#home strong').textContent,
+        document.querySelector('#record').hidden,
+        writes,
+      ])
+      console.log(value)
+      assert.deepEqual(value.slice(0, 2), [String(expected), String(expected)])
+      return value
+    }
+    for (const order of ['high', 'low', 'race']) {
+      await Promise.all(
+        [a, c].map(async (p) => {
+          await p.goto(base)
+          await p.waitForSelector('#play:enabled')
+        }),
+      )
+      if (order === 'race') await Promise.all([finish(a, 20), finish(c, 7)])
+      else if (order === 'high') {
+        await finish(a, 20)
+        await finish(c, 7)
+      } else {
+        await finish(c, 7)
+        await finish(a, 20)
+      }
+      await c.waitForTimeout(150)
+      const values = await check(c, 20)
+      assert(values[2])
+      assert.equal(await c.textContent('#delta'), '−13 回転')
+      if (order === 'high') assert.equal(values[3], 0)
+      await finish(a, 20)
+      assert.deepEqual((await check(a, 20)).slice(2), [true, 1])
+      assert.equal(await a.textContent('#delta'), '自己ベストタイ')
+      await c.reload()
+      await c.waitForSelector('#play:enabled')
+      await check(c, 20)
+      await a.evaluate(() => localStorage.removeItem('head-spinner.best'))
+    }
+    for (const value of ['"abc"', '-1', '{}', '2.5', '[11]', 'false', '1e999', '{']) {
+      await a.evaluate((v) => {
+        localStorage.setItem('head-spinner.best', v)
+        localStorage.setItem('head-spinner.name', '"Kai"')
+      }, value)
+      await a.reload()
+      await a.waitForSelector('#play:enabled')
+      await finish(a, 7)
+      await check(a, 7)
+      assert.equal(await a.inputValue('#name'), 'Kai')
+    }
+    await a.evaluate(() => {
+      for (const [k, v] of Object.entries({
+        language: 'de',
+        volume: 0,
+        mute: true,
+        name: 'Kai',
+        best: 42,
+      }))
+        localStorage.setItem('head-spinner.' + k, JSON.stringify(v))
+      localStorage.setItem('head-spinner.volume', '999')
+    })
+    await a.reload()
+    await a.waitForSelector('#play:enabled')
+    assert.equal(await a.inputValue('#language'), 'de')
+    assert.equal(await a.inputValue('#volume'), '24')
+    assert.equal(await a.getAttribute('#mute', 'aria-pressed'), 'true')
+    assert.equal(await a.textContent('#home strong'), '42')
+    await a.evaluate(() => {
+      for (const [k, v] of Object.entries({
+        language: 123,
+        volume: 0,
+        mute: 'false',
+        name: {},
+        best: 7,
+      }))
+        localStorage.setItem('head-spinner.' + k, JSON.stringify(v))
+    })
+    for (const mode of ['getItem', 'setItem']) {
+      await a.reload()
+      await a.waitForSelector('#play:enabled')
+      assert.equal(await a.inputValue('#language'), 'ja')
+      assert.equal(await a.inputValue('#name'), '')
+      assert.equal(await a.inputValue('#volume'), '0')
+      assert.equal(await a.getAttribute('#mute', 'aria-pressed'), 'false')
+      await a.evaluate((k) => {
+        Storage.prototype[k] = () => {
+          throw new DOMException(
+            'blocked',
+            k === 'getItem' ? 'SecurityError' : 'QuotaExceededError',
+          )
+        }
+      }, mode)
+      await finish(a, 22)
+      assert.equal(await a.textContent('#home strong'), '22')
+      assert(
+        await a.evaluate(
+          () =>
+            !document.querySelector('#storageWarning').hidden &&
+            document.querySelector('#record').hidden,
+        ),
+      )
+    }
+  } finally {
+    await b.close()
+  }
+}
+test(process.argv[2])

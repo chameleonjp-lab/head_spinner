@@ -37,7 +37,9 @@ async function run(engine) {
     })
     await p.goto('http://127.0.0.1:3000/')
     await p.waitForSelector('#play:enabled')
-    for (const lang of await p.locator('option').evaluateAll((options) => options.map((o) => o.value))) {
+    for (const lang of await p
+      .locator('option')
+      .evaluateAll((options) => options.map((o) => o.value))) {
       await p.selectOption('#language', lang)
       assert.notEqual(
         await p.getAttribute('#mute', 'aria-label'),
@@ -47,6 +49,54 @@ async function run(engine) {
     }
     await p.selectOption('#language', 'ja')
     assert((await p.textContent('small')).includes('この端末'))
+    for (const [path, mode] of [
+      ['app.js', '404'],
+      ['game.js', '404'],
+      ['app.js', 'throw'],
+      ['app.js', 'stall'],
+      ['stage.js', 'stall'],
+      ['game.js', 'slow'],
+    ]) {
+      let deliver
+      const waiting = new Promise((resolve) => (deliver = resolve))
+      await p.route(
+        '**/src/' + path,
+        async (route) => {
+          if (mode === '404') return route.fulfill({ status: 404, body: '' })
+          if (mode === 'throw')
+            return route.fulfill({ contentType: 'text/javascript', body: 'throw Error("init")' })
+          await waiting
+          await route.continue()
+        },
+        { times: 1 },
+      )
+      await p.reload({ waitUntil: 'domcontentloaded' })
+      assert(await p.isDisabled('#play'))
+      if (mode === 'slow') {
+        await p.waitForTimeout(1500)
+        deliver()
+      } else {
+        await p.waitForSelector('#error', { timeout: 18000 })
+        deliver()
+        await p.waitForTimeout(400)
+        assert(
+          await p.evaluate(
+            () =>
+              document.querySelector('#home').inert &&
+              document.activeElement === document.querySelector('#error button'),
+          ),
+        )
+        assert(await p.isDisabled('#play'))
+        assert.equal(await p.locator('#studio i').count(), 0)
+        await p.evaluate(() => {
+          const b = document.querySelector('#error button')
+          b.click()
+          b.click()
+        })
+      }
+      await p.waitForSelector('#play:enabled')
+      assert.equal(await p.locator('#studio i').count(), 6)
+    }
     for (const [mode, message] of [
       ['stall', '通信'],
       ['corrupt', '破損'],
@@ -63,6 +113,13 @@ async function run(engine) {
       }
       await p.waitForSelector('#error')
       assert((await p.textContent('#error')).includes(message))
+      assert(
+        await p.evaluate(
+          () =>
+            document.querySelector('#home').inert &&
+            document.activeElement === document.querySelector('#error button'),
+        ),
+      )
       if (mode === 'stall') {
         await p.evaluate(() => deliver())
         await p.waitForTimeout(200)

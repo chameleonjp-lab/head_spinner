@@ -52,6 +52,11 @@ export function pose(r, time, drag = 0, home = false) {
   const j = r?.judgment,
     age = t - (j?.at ?? -10)
   const recover = j && j.word !== 'bad' ? 1 - smooth(age / 0.19) : 0
+  const nice = j?.word === 'NICE'
+  const settle =
+    j && j.word !== 'bad'
+      ? smooth(age / (nice ? 0.11 : 0.065)) * (1 - smooth((age - 0.08) / (nice ? 0.23 : 0.11)))
+      : 0
   const shake = j?.word === 'NICE' ? sin(age * 31) * 1.9 * (1 - smooth(age / 0.32)) : 0
   const tilt = r?.mark ? r.inclination(fall) : (j?.lean ?? 0) * recover + shake
   const side = r?.mark?.side ?? 1
@@ -64,7 +69,10 @@ export function pose(r, time, drag = 0, home = false) {
     }
     return Math.tanh(sum * 1.18) * (1 - brake)
   }
-  const recent = (r?.boosts ?? []).reduce((sum, at) => sum + 0.35 * (1 - smooth((t - at) / 0.105)), 0)
+  const recent = (r?.boosts ?? []).reduce(
+    (sum, at) => sum + 0.35 * (1 - smooth((t - at) / 0.105)),
+    0,
+  )
   const fast = smooth((speed - recent - 0.65) / 3.8)
   const twist = kick(0),
     tuck = kick(0.025)
@@ -80,34 +88,54 @@ export function pose(r, time, drag = 0, home = false) {
     (((r?.drag ?? drag) * 0.38 + (home ? 0.34 : 0)) * (1 - release) +
       dir * release * (0.14 + 0.28 * tuck + 0.05 * sin(t * 8))) *
       (1 - brake)
-  const brace = smooth((fall - 0.22) / 0.28)
+  // Keep the load over the catching side through hand contact. Then transfer
+  // weight from the crown to the palms before completing the sagittal fold.
+  const brace = smooth((fall - 0.32) / 0.21)
   const lateral = lean * (1 - brace)
-  const chest = pitchFrame(axes(shoulderYaw, lateral), 0.26 * brace + 0.98 * lower)
-  const hips = pitchFrame(axes(hipYaw, lateral), 0.16 * brace + 0.84 * lower)
+  const chest = pitchFrame(
+    axes(shoulderYaw, lateral),
+    0.26 * brace + 0.98 * lower + settle * (nice ? -0.085 : 0.05),
+  )
+  const hips = pitchFrame(
+    axes(hipYaw, lateral),
+    0.16 * brace + 0.84 * lower + settle * (nice ? 0.055 : -0.025),
+  )
   const head = pitchFrame(axes(yaw, lateral * 0.43), 0.12 * brace + 0.95 * lower)
   const heading = axes(yaw, 0)
-  const root = add([0, 10 + 19.609 * lower, 0], heading.front, -32 * lower - 49 * lower * (1 - lower))
+  const root = add(
+    [0, 10 + 19.609 * lower, 0],
+    heading.front,
+    -32 * lower - 49 * lower * (1 - lower),
+  )
   const shoulders = add(root, chest.axis, 22 + idle * 0.36)
   const waist = add(shoulders, hips.axis, 52)
+  // Select a lead arm once from the integrated braking arc. In profile
+  // the trailing palm stays forward to catch the subsequent weight shift.
+  const stopYaw = ((turns % 1) + speed * 0.145) * tau * dir
+  const leadArm = side * cos(stopYaw) < 0 ? -1 : 1
   const limbs = []
   for (const sign of [-1, 1]) {
     const out = scale(chest.right, sign)
     const shoulder = add(shoulders, out, 18)
-    const lead = side * sign * cos(yaw)
-    const catchHand = smooth((fall - 0.17 - 0.02 * (1 - lead)) / 0.2)
+    const lead = sign === leadArm
+    const catchHand = smooth((fall - 0.14 - (lead ? 0 : 0.065)) / 0.2)
     const spread = release * (1 - catchHand)
-    const reach = 28 - 25 * pull + 10 * recover * smooth(age / 0.07) + (3 * Math.abs(tilt)) / 18
+    const reach = 28 - 25 * pull + settle * (nice ? 2 + 6 * sign : 10) + (3 * Math.abs(tilt)) / 18
     const free = add(add(shoulder, out, reach), chest.front, 31 - 4 * pull)
-    free[1] += 9 + 16 * pull + 4 * sign * sin(t * 7)
+    free[1] += settle * (nice ? sign * 11 : -6) + 9 + 16 * pull + 4 * sign * sin(t * 7)
     const plant = fall ? heading : axes(yaw * release, 0)
-    const palm = add(scale(plant.right, sign * 30), plant.front, 18)
+    // When turning away from the fall, reach beside the ribs and back.
+    // The hands stay on their anatomical sides even in profile.
+    const behind = fall && lead ? smooth((-side * sin(stopYaw) - 0.3) / 0.55) : 0
+    const palm = add(scale(plant.right, sign * 30), plant.front, 18 - 34 * behind)
     palm[1] = 3
     const wrist = mix(palm, free, spread)
     const joint = elbow(shoulder, wrist, add(out, chest.front, -0.85))
+    const fan = 0.28 + 0.75 * behind * catchHand
     const fingers = unit([
-      sin(shoulderYaw) + sign * 0.28 * cos(shoulderYaw),
+      sin(shoulderYaw) + sign * fan * cos(shoulderYaw),
       spread * (0.25 + pull),
-      cos(shoulderYaw) - sign * 0.28 * sin(shoulderYaw),
+      cos(shoulderYaw) - sign * fan * sin(shoulderYaw),
     ])
     const hip = add(waist, hips.right, sign * 9)
     // The trailing knee stays flexed while the leading leg starts its descent.

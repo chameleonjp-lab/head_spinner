@@ -16,17 +16,58 @@ export function leaders(rows) {
       return { rank, name, score }
     })
 }
+const valid = {
+  best: (value) => Number.isSafeInteger(value) && value >= 0,
+  volume: (value) => Number.isInteger(value) && value >= 0 && value <= 100,
+  mute: (value) => typeof value === 'boolean',
+  name: (value) => typeof value === 'string',
+  language: (value) => typeof value === 'string',
+}
+function unavailable() {
+  globalThis.dispatchEvent?.(new Event('storageunavailable'))
+}
 export function load(key, fallback) {
+  let raw
   try {
-    return JSON.parse(localStorage.getItem('head-spinner.' + key)) ?? fallback
+    raw = localStorage.getItem('head-spinner.' + key)
   } catch {
+    unavailable()
     return fallback
+  }
+  // A null fallback for best distinguishes blocked reads from absent/invalid data.
+  const empty = key === 'best' ? 0 : fallback
+  if (raw === null) return empty
+  try {
+    const value = JSON.parse(raw)
+    return valid[key](value) ? value : empty
+  } catch {
+    return empty
   }
 }
 export function save(key, value) {
   try {
     localStorage.setItem('head-spinner.' + key, JSON.stringify(value))
-  } catch {}
+    return true
+  } catch {
+    unavailable()
+    return false
+  }
+}
+// Serialize the comparison and write across same-origin tabs, including ties.
+export function updateBest(score, seen, done) {
+  const commit = () => {
+    const stored = load('best', null)
+    const prior = Math.max(seen, stored ?? 0)
+    const next = Math.max(prior, score)
+    const updated = score > prior && stored !== null && save('best', next)
+    done(next, updated)
+  }
+  if (navigator.locks)
+    navigator.locks.request('head-spinner.best', commit).catch(() => {
+      unavailable()
+      done(Math.max(score, seen), false)
+    })
+  else commit()
 }
 function id() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>

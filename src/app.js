@@ -4,6 +4,7 @@ import { Round, swipe, center } from './game.js'
 import { stage } from './stage.js'
 
 const $ = (s) => document.querySelector(s)
+if (!$('#error').hidden) throw Error('Startup expired')
 const arena = $('#arena'),
   marker = $('#mark'),
   judge = $('#judge'),
@@ -15,7 +16,11 @@ let targetDrag = 0,
   screen,
   round,
   accepted,
-  visibleAt,
+  layouts = [],
+  announced,
+  shownAt,
+  landingDelay,
+  waiting,
   inputFloor,
   endTone,
   timeoutTone,
@@ -41,7 +46,10 @@ function show(id) {
   gesture = null
   targetDrag = drag = 0
   accepted = round = null
-  visibleAt = Infinity
+  layouts = []
+  announced = null
+  landingDelay = 0
+  waiting = false
   inputFloor = performance.now()
   endTone = timeoutTone = false
   clock = 0
@@ -49,79 +57,137 @@ function show(id) {
   $('#paused').hidden = true
   if (id === 'home') $('#hero').append(studio)
   if (id === 'game') {
+    $('#hint').textContent = labels.swipe
     arena.prepend(studio)
     if (landscape()) pause()
   }
   paint()
+  if (id === 'result') $('#result h2').focus()
 }
+// Only an unconfirmed timeout waits for in-flight contacts. Scoring always stops at D.
+const queueSeconds = 0.45
 function paint(finalFrame = false) {
   if (screen === 'result' || paused || !draw) return
+  const view = waiting
+    ? Object.assign(Object.create(Round.prototype), round, {
+        end: null,
+        judgment: accepted.judgment,
+      })
+    : round
+  let rect
   if (screen === 'game') {
     const score = String(round?.score ?? 0)
     const counter = $('#hud output')
     if (counter.textContent !== score) counter.textContent = score
-    boost.hidden = !round || !!round.end
+    boost.hidden = !view || !!view.end
     $('#hint').hidden = !!round
-    const m = round?.mark,
-      j = round?.judgment
-    const word = j && (round.end || clock - j.at < 0.4) ? j.word : ''
-    const message = word || (!j && m ? labels.tap : '')
+    $('#guide').hidden = !!round || !!gesture
+    boost.classList.toggle('aiming', !!view?.mark)
+    marker.classList.toggle('retry', !!view?.mark?.misses)
+    const m = view?.mark,
+      j = view?.judgment
+    if (j !== announced) {
+      announced = j
+      shownAt = clock
+    }
+    const word = j && (j.word === 'bad' || clock - shownAt < 0.4) ? j.word : ''
+    const message = word || (!j && m && !waiting ? labels.target : '')
     if (judge.textContent !== message) {
       judge.dataset.grade = word
       judge.textContent = message
     }
-    marker.hidden = !m || !!round.end
+    marker.hidden = !m || !!view.end
     if (!marker.hidden) {
-      const { x, y } = center(m, arena.getBoundingClientRect())
-      marker.style.cssText = `left:${x}px;top:${y}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${(m.deadline - clock) / m.window}turn`
+      rect = arena.getBoundingClientRect()
+      const { x, y } = center(m, rect)
+      marker.style.cssText = `left:${x}px;top:${y}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}turn`
       marker.firstElementChild.style.width = marker.firstElementChild.style.height =
         2 * m.innerRadius + 'px'
     }
   }
   if (!round) drag += (targetDrag - drag) * 0.55
   try {
-    draw(round, round ? clock : now(), drag, screen === 'home', finalFrame)
-    if (round?.mark && !round.end && visibleAt === Infinity) {
-      visibleAt = performance.now()
-      sound('tilt')
+    draw(
+      view,
+      view ? (waiting ? view.time : clock - landingDelay) : now(),
+      drag,
+      screen === 'home',
+      finalFrame,
+    )
+    if (rect) {
+      const last = layouts.at(-1)?.rect
+      const at = performance.now()
+      if (!last) {
+        if (at >= start + view.mark.deadline * 1000) return interrupt()
+        if (!accepted.mark) accepted.published = { ...view.mark }
+        sound('tilt')
+      }
+      if (!last || ['width', 'height', 'left', 'top'].some((k) => last[k] !== rect[k]))
+        layouts.push({ at, rect })
     }
   } catch {
     fail('graphics')
   }
 }
+function interrupt() {
+  show('game')
+  $('#hint').textContent = labels.interrupted
+}
 function advance() {
   if (!accepted || paused) return
   clock = Math.max(accepted.time, (performance.now() - start) / 1000)
   round = accepted.preview(clock)
+  waiting = false
   if (!round.end) return
-  const fall = clock - round.end.at
-  // Let queued contact tasks run before the timeout cue. A missed tap
-  // already played its own sound, even if its label has since faded.
-  if (!round.mark.misses && !timeoutTone && fall >= 0.1) {
+  if (!layouts.length) return interrupt()
+  if (!accepted.end) {
+    if (clock < round.end.at + queueSeconds) {
+      waiting = true
+      return
+    }
+    accepted = round
+    landingDelay = queueSeconds
+  }
+  if (!round.mark.misses && !timeoutTone) {
     sound('bad')
     timeoutTone = true
   }
-  if (!endTone && fall >= 0.34) {
+  if (!endTone && clock - round.end.at - landingDelay >= 0.34) {
     sound('end')
     endTone = true
   }
 }
-function contact(ms, input, rect) {
+function contact(ms, input) {
   if (ms < inputFloor || accepted.end) return
-  // Compare on the original ms timeline to avoid rounding an exact
-  // deadline down when subtracting a large time origin.
   const limit = round.mark?.deadline
   const time = (ms - start) / 1000
-  if (limit !== undefined && ms >= start + limit * 1000) return
-  if (input.action === 'tap' && ms < visibleAt) return
+  if (limit !== undefined) {
+    const deadline = start + limit * 1000
+    if (performance.now() >= deadline + queueSeconds * 1000) return advance()
+    // A newer event at or beyond D closes the input timeline immediately.
+    if (ms >= deadline) {
+      accepted.advance(limit)
+      return advance()
+    }
+  }
+  let rect
+  if (input.action === 'tap') {
+    rect = layouts.findLast((layout) => layout.at <= ms)?.rect
+    if (!rect) return
+    input.x -= rect.left
+    input.y -= rect.top
+  }
   inputFloor = ms
   const previous = accepted.judgment
   accepted.advance(time, input, rect)
-  if (input.action === 'boost' && !accepted.end) sound('boost')
-  if (accepted.judgment !== previous && !(timeoutTone && accepted.judgment.word === 'bad'))
-    sound(accepted.judgment.word)
-  if (input.action === 'tap' && !accepted.mark) visibleAt = Infinity
-  if (!accepted.end && input.action === 'tap') endTone = timeoutTone = false
+  if (accepted.end && !layouts.length) return interrupt()
+  if (input.action === 'boost' && !accepted.end) {
+    sound('boost')
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      boost.animate([{ filter: 'brightness(1.5)' }, { filter: 'none' }], 155)
+  }
+  if (accepted.judgment !== previous) sound(accepted.judgment.word)
+  if (input.action === 'tap' && !accepted.mark) layouts = []
   advance()
 }
 function result() {
@@ -141,7 +207,7 @@ function frame() {
   if (!paused && screen !== 'result' && !document.hidden) {
     if (round || now() - lastFrame > 0.034) {
       advance()
-      const finalFrame = !!round?.end && clock - round.end.at > 1.07
+      const finalFrame = !!round?.end && clock - round.end.at - landingDelay >= 1
       paint(finalFrame)
       // Commit only once, after the last successful landing frame.
       if (finalFrame && round && !paused) result()
@@ -160,6 +226,7 @@ function pause() {
   $('#paused').hidden = false
   $('#resume').hidden = landscape()
   $('#paused p').hidden = !landscape()
+  if (!landscape()) $('#resume').focus()
 }
 $('#resume').onclick = () => {
   if (landscape() || document.hidden || !$('#error').hidden) return
@@ -170,6 +237,7 @@ $('#resume').onclick = () => {
   paint()
 }
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && paused && !$('#resume').hidden && $('#error').hidden) $('#resume').focus()
   if (document.hidden) {
     fingers.clear()
     pause()
@@ -199,9 +267,11 @@ document.addEventListener('pointerdown', (e) => {
     document.hidden
   )
     return
-  const rect = arena.getBoundingClientRect()
   if (arena.contains(e.target)) {
     if (!round) {
+      const rect = arena.getBoundingClientRect()
+      $('#guide').hidden = true
+      $('#hint').textContent = labels.swipe
       arena.setPointerCapture(e.pointerId)
       gesture = {
         id: e.pointerId,
@@ -212,12 +282,13 @@ document.addEventListener('pointerdown', (e) => {
         height: rect.height,
       }
     } else {
-      contact(ms, { action: 'tap', x: e.clientX - rect.left, y: e.clientY - rect.top }, rect)
+      contact(ms, { action: 'tap', x: e.clientX, y: e.clientY })
     }
-  } else if (e.target === boost && round) contact(ms, { action: 'boost' }, rect)
+  } else if (e.target === boost && round) contact(ms, { action: 'boost' })
 })
 document.addEventListener('pointermove', (e) => {
-  if (gesture?.id === e.pointerId) targetDrag = Math.max(-1, Math.min(1, (e.clientX - gesture.x) / 100))
+  if (gesture?.id === e.pointerId)
+    targetDrag = Math.max(-1, Math.min(1, (e.clientX - gesture.x) / 100))
 })
 function release(e) {
   fingers.delete(e.pointerId)
@@ -233,7 +304,10 @@ function release(e) {
     dy: e.clientY - g.y,
     duration: (stamp(e) - g.at) / 1000,
   })
-  if (!launch.direction) return
+  if (!launch.direction) {
+    $('#hint').textContent = labels.longer
+    return
+  }
   accepted = round = new Round(launch)
   inputFloor = start = stamp(e)
   round.phase = start / 1000
@@ -262,12 +336,15 @@ function fail(key) {
   $('#play').disabled = true
   $('#preparing').hidden = true
   $('#error p').textContent = labels[key]
+  document.querySelectorAll('section').forEach((el) => (el.inert = true))
   $('#error').hidden = false
+  $('#error button').focus()
 }
 canvas.addEventListener('webglcontextlost', () => fail('graphics'))
 show('home')
 try {
   draw = await stage(canvas)
+  if (!$('#error').hidden) throw Error('expired')
   paint()
   if (draw && $('#error').hidden) {
     $('#preparing').hidden = true
@@ -275,5 +352,6 @@ try {
     requestAnimationFrame(frame)
   }
 } catch (error) {
-  fail(['network', 'corrupt'].includes(error.message) ? error.message : 'graphics')
+  if ($('#error').hidden)
+    fail(['network', 'corrupt', 'unsupported'].includes(error.message) ? error.message : 'graphics')
 }

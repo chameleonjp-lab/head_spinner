@@ -18,7 +18,11 @@ function update() {
   mute.setAttribute('aria-pressed', String(muted))
   mute.innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M2 9h4l5-5v16l-5-5H2Z"/><path d="' +
-    (muted || !Number(volume.value) ? 'M15 9l6 6m0-6-6 6' : 'M15 8q4 4 0 8m3-11q7 7 0 14') +
+    (muted
+      ? 'M15 9l6 6m0-6-6 6'
+      : !Number(volume.value)
+        ? 'M16 12h6'
+        : 'M15 8q4 4 0 8m3-11q7 7 0 14') +
     '"/></svg>'
 }
 function unlock() {

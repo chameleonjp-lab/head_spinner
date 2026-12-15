@@ -1,5 +1,22 @@
 const assert = require('node:assert/strict')
 const pw = require('playwright')
+// Linux RSS of this test's browser process tree. Shared pages may be counted twice.
+function residentKiB() {
+  if (process.platform !== 'linux') return null
+  const processes = require('node:child_process')
+    .execFileSync('ps', ['-eo', 'pid=,ppid=,rss=,comm='], { encoding: 'utf8' })
+    .trim()
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+  function children(id) {
+    return processes.reduce(
+      (sum, [pid, parent, kib, cmd]) =>
+        +parent === id && cmd !== 'ps' ? sum + Number(kib) + children(+pid) : sum,
+      0,
+    )
+  }
+  return children(process.pid)
+}
 async function run(engine, base) {
   const b = await pw[engine].launch(
     engine === 'webkit' && process.env.WK ? { executablePath: process.env.WK } : {},
@@ -13,8 +30,28 @@ async function run(engine, base) {
     })
     p.setDefaultTimeout(6000)
     await p.addInitScript(() => {
-      const data = (window.samples = { draw: [], input: [], frames: [], sound: [] })
-      let last
+      const data = (window.samples = {
+        draw: [],
+        input: [],
+        frames: [],
+        sound: [],
+        judgment: [],
+        burst: [],
+      })
+      let last, hit
+      document.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (e.target.closest('#arena')) hit = e.timeStamp
+        },
+        true,
+      )
+      new MutationObserver(() => {
+        if (hit && document.querySelector('#judge')?.textContent === 'great') {
+          data.judgment.push(performance.now() - hit)
+          hit = null
+        }
+      }).observe(document, { subtree: true, childList: true })
       document.addEventListener(
         'pointerdown',
         (e) => {
@@ -30,6 +67,7 @@ async function run(engine, base) {
       const frame = (t) => {
         if (!document.getElementById('boost')?.hidden) {
           if (last) data.frames.push(t - last)
+          if (last && window.burst) data.burst.push(t - last)
           last = t
         } else last = null
         requestAnimationFrame(frame)
@@ -56,6 +94,9 @@ async function run(engine, base) {
     await p.goto(base)
     await p.tap('#play')
     const cdp = engine === 'chromium' ? await p.context().newCDPSession(p) : null
+    const memory = async () => (cdp ? (await cdp.send('Runtime.getHeapUsage')).usedSize : null)
+    const heap = [await memory()],
+      rss = [residentKiB()]
     for (let i = 0; i < 3; i++) {
       await p.waitForSelector('#hint')
       await p.waitForTimeout(300)
@@ -65,7 +106,10 @@ async function run(engine, base) {
           ['touchMove', 290],
           ['touchEnd', null],
         ]) {
-          await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y: 350 }] : [] })
+          await cdp.send('Input.dispatchTouchEvent', {
+            type,
+            touchPoints: x ? [{ x, y: 350 }] : [],
+          })
           await p.waitForTimeout(35)
         }
       } else {
@@ -101,13 +145,31 @@ async function run(engine, base) {
         )
       assert(center)
       await p.touchscreen.tap(...center)
+      await p.evaluate(() => {
+        window.burst = true
+        const pad = document.querySelector('#boost')
+        let n = 0
+        const timer = setInterval(() => {
+          for (const type of ['pointerdown', 'pointerup'])
+            pad.dispatchEvent(
+              new PointerEvent(type, { pointerId: 92, bubbles: true, isPrimary: true }),
+            )
+          if (++n === 6) {
+            clearInterval(timer)
+            window.burst = false
+          }
+        }, 1000 / 6)
+      })
       await p.touchscreen.tap(201, 810)
       await p.touchscreen.tap(201, 810)
       await p.waitForSelector('#again')
       assert.equal(await p.textContent('#counts div:first-child'), 'great1')
       await p.tap('#again')
+      heap.push(await memory())
+      rss.push(residentKiB())
       assert.equal(await p.textContent('#hud output'), '0')
     }
+    console.log({ heap, rss })
     const data = await p.evaluate(() => samples)
     assert(data.sound.length > 10)
     for (const [key, values] of Object.entries(data)) {
@@ -117,6 +179,8 @@ async function run(engine, base) {
         base,
         key,
         values.length,
+        values.filter((x) => x > 100).length,
+        Math.max(...values),
         ...[0.5, 0.95].map((f) => values[Math.floor(values.length * f)]),
       )
     }

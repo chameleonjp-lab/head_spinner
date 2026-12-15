@@ -1,4 +1,4 @@
-import { config, begin, leaders, load, save, shareText, shareUrl } from './services.js'
+import { config, begin, leaders, load, save, updateBest, shareText, shareUrl } from './services.js'
 import { languages, locale } from './i18n.js'
 const $ = (selector) => document.querySelector(selector)
 const name = $('#name'),
@@ -6,6 +6,9 @@ const name = $('#name'),
   dialog = $('dialog'),
   status = $('#status'),
   board = $('#board')
+window.addEventListener('storageunavailable', () => {
+  $('#storageWarning').hidden = false
+})
 let best = load('best', 0),
   attempt,
   score,
@@ -20,7 +23,11 @@ function localize() {
   name.setAttribute('aria-label', labels.name)
   $('#mute').setAttribute('aria-label', labels.mute)
   $('#volume').setAttribute('aria-label', labels.volume)
-  if (!config.api) $('small[data-t="privacy"]').textContent = labels.local
+  if (!config.api) {
+    $('small[data-t="privacy"]').textContent = labels.anonymous
+    document.querySelectorAll('.rank').forEach((el) => (el.hidden = true))
+  }
+  if (score != null) renderBest()
 }
 for (const [key, l] of Object.entries(languages)) language.add(new Option(l.language, key))
 language.value = locale(load('language', ''), navigator.languages)
@@ -33,7 +40,31 @@ name.value = load('name', '')
 name.oninput = () => save('name', name.value)
 function renderBest() {
   document.querySelectorAll('.best strong').forEach((el) => (el.textContent = best))
+  if (score == null) return
+  if (score < best) $('#record').hidden = true
+  $('#delta').textContent =
+    score < best
+      ? '−' + (best - score) + ' ' + labels.unit
+      : $('#record').hidden && $('#storageWarning').hidden
+        ? labels.tie
+        : ''
 }
+function refresh() {
+  best = Math.max(best, load('best', 0))
+  renderBest()
+}
+window.addEventListener('pageshow', refresh)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh()
+})
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'head-spinner.best' || e.newValue === null) return
+  const value = Number(e.newValue)
+  if (Number.isSafeInteger(value) && String(value) === e.newValue) best = Math.max(best, value)
+  refresh()
+  // Older engines without Web Locks can receive racing writes out of order.
+  if (!navigator.locks && load('best', best) < best) save('best', best)
+})
 renderBest()
 export function started() {
   attempt = begin(name.value)
@@ -91,12 +122,14 @@ async function ranking(target) {
 }
 export function finished(end) {
   score = end.score
-  $('#record').hidden = score <= best
-  if (score > best) {
-    best = score
-    save('best', best)
+  const play = version
+  $('#record').hidden = true
+  $('#delta').textContent = ''
+  updateBest(score, best, (value, updated) => {
+    best = Math.max(value, best)
+    if (play === version) $('#record').hidden = !updated || score < best
     renderBest()
-  }
+  })
   const current = version,
     submit = attempt(score)
   if (!submit) return ranking(board)
@@ -140,9 +173,12 @@ for (const button of document.querySelectorAll('.share'))
     }
     const content = modal(),
       field = document.createElement('textarea')
+    field.setAttribute('aria-label', labels.copy + ' · X')
+    content.append(labels.copy + ' · X')
     field.readOnly = true
     field.value = text + (config.gameUrl ? '\n' + config.gameUrl : '')
     content.append(field)
+    field.focus()
     action(content, labels.copy, async (e) => {
       const button = e.currentTarget
       try {

@@ -101,7 +101,9 @@ export class Round {
       if (this.mark) return this.finish()
       const [tilt, height] = this.pendingChoice ?? this.choose()
       this.pendingChoice = null
-      const params = curve(this.speed)
+      // A queued earlier boost can change motion but cannot replace a published target.
+      const params = this.published ?? curve(this.speed)
+      this.published = null
       this.mark = {
         ...params,
         side: tilt === 'right' ? 1 : -1,

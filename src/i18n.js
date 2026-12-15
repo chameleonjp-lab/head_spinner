@@ -23,8 +23,8 @@ const translations = {
   th: 'ไทย|Head Spinner|สถิติส่วนตัว|รอบ|ชื่อ (ไม่บังคับ)|หากใส่ชื่อ ชื่อและคะแนนจะแสดงต่อสาธารณะบนกระดานอันดับ เว้นว่างได้|เล่น|แชร์บน X|อันดับ|ห้องทดลอง|ปัดซ้ายหรือขวาเพื่อเริ่ม|เร่งความเร็ว|แตะวงกลมฝั่งตรงข้าม|ถือโทรศัพท์แนวตั้ง|เล่นต่อ|คะแนนครั้งนี้|สถิติใหม่!|เล่นอีกครั้ง|หน้าหลัก|โหลดใหม่|ปิด|ยังไม่ได้เชื่อมต่ออันดับ|กำลังเชื่อมต่อ…|ยังไม่มีคะแนน|เชื่อมต่อไม่สำเร็จ|ลองอีกครั้ง|ส่งแล้ว|เสียง|คัดลอก|คัดลอกแล้ว|ปัดเพื่อหมุน เมื่อเอียงให้แตะฝั่งตรงข้าม!',
 }
 const statusLabels = {
-  ja: '名前と自己ベストはこの端末に保存されます。|消音|音量|ダンサーを読み込み中…|通信に失敗しました。|人物データが破損しています。|この環境では3D表示ができません。',
-  en: 'Your name and best score stay on this device.|Mute|Volume|Loading dancer…|Connection failed.|Dancer data is damaged.|3D rendering unavailable.',
+  ja: '名前と自己ベストはこの端末に保存されます。|消音|音量|ダンサーを読み込み中…|通信に失敗しました。|人物データが破損しています。|3D表示が停止しました。再読み込みしてください。',
+  en: 'Your name and best score stay on this device.|Mute|Volume|Loading dancer…|Connection failed.|Dancer data is damaged.|3D rendering failed. Please reload.',
   es: 'Tu nombre y récord se guardan en este dispositivo.|Silenciar|Volumen|Cargando bailarín…|Error de conexión.|Datos del bailarín dañados.|Vista 3D no disponible.',
   'pt-BR': 'Nome e recorde ficam neste dispositivo.|Silenciar|Volume|Carregando dançarino…|Falha na conexão.|Dados do dançarino corrompidos.|Exibição 3D indisponível.',
   'zh-Hans': '名字和最佳成绩保存在本设备上。|静音|音量|正在加载舞者…|连接失败。|舞者数据损坏。|无法显示3D画面。',
@@ -40,9 +40,27 @@ const statusLabels = {
   th: 'ชื่อและสถิติจะบันทึกไว้ในอุปกรณ์นี้|ปิดเสียง|ระดับเสียง|กำลังโหลดนักเต้น…|เชื่อมต่อไม่สำเร็จ|ข้อมูลนักเต้นเสียหาย|ไม่สามารถแสดงผล 3D ได้',
 }
 fields.push('local','mute','volume','preparing','network','corrupt','graphics')
+const playLabels = {
+  ja: '保存できません。このまま遊べます。|自己ベストタイ|円の中心を押して、回転を続けよう|もう少し大きく横に払ってください|表示が止まりました。横に払って再挑戦|この端末では3D機能を利用できません。|名前なしでも遊べます。記録はこの端末用です。|反対側の円の中心をタップ',
+  en: 'Storage unavailable. You can still play.|Best matched|Tap the center of the circle to keep spinning.|Swipe further sideways|Display stalled. Swipe to retry.|3D is unsupported on this device.|No name needed. Scores are local.|Tap the center of the opposite circle',
+  es: 'No se puede guardar. Puedes jugar.|Récord igualado|Toca el centro del círculo para seguir girando.|Desliza más hacia los lados|Imagen detenida. Desliza para repetir.|Este dispositivo no admite 3D.|Puedes jugar sin nombre. Récord local.|Toca el centro del círculo opuesto',
+  'pt-BR': 'Não foi possível salvar. Pode jogar.|Recorde igualado|Toque no centro do círculo para continuar girando.|Deslize mais para o lado|Tela travada. Deslize para repetir.|Este dispositivo não suporta 3D.|Jogue sem nome. Recorde local.|Toque no centro do círculo oposto',
+  'zh-Hans': '无法保存，仍可继续玩。|追平最佳|点击圆心，继续旋转|横向滑远一点|画面停顿，请横滑重试|此设备不支持3D。|无需填写名字。成绩仅存本机。|点击另一侧的圆心',
+  fr: 'Sauvegarde impossible. Jeu disponible.|Record égalé|Touche le centre du cercle pour continuer à tourner.|Balaye plus loin sur le côté|Image figée. Balaye pour réessayer.|Cet appareil ne gère pas la 3D.|Nom facultatif. Record local.|Touche le centre du cercle opposé',
+  de: 'Speichern fehlgeschlagen. Spielen möglich.|Bestleistung erreicht|Tippe in die Kreismitte, um weiterzudrehen.|Wische weiter zur Seite|Bild pausiert. Zum Neustart wischen.|Dieses Gerät unterstützt kein 3D.|Ohne Namen spielbar. Lokaler Rekord.|Tippe in die gegenüberliegende Kreismitte',
+  ko: '저장할 수 없습니다. 계속 플레이할 수 있어요.|최고 기록과 동점|원 중앙을 눌러 회전을 이어 가세요.|옆으로 더 길게 밀어 주세요|화면 멈춤. 밀어서 다시 도전|이 기기는 3D를 지원하지 않습니다.|이름 없이도 가능해요. 기록은 이 기기에만 남아요.|반대편 원 중앙을 누르세요',
+  ru: 'Сохранение недоступно. Можно играть.|Рекорд повторён|Коснись центра круга, чтобы продолжить вращение.|Проведи дальше вбок|Экран завис. Проведи для повтора.|Устройство не поддерживает 3D.|Имя не нужно. Рекорд на устройстве.|Нажми на центр круга напротив',
+  it: 'Salvataggio non disponibile. Puoi giocare.|Record eguagliato|Tocca il centro del cerchio per continuare a girare.|Scorri più a lato|Schermo bloccato. Scorri per riprovare.|3D non supportato sul dispositivo.|Gioca senza nome. Record locale.|Tocca il centro del cerchio opposto',
+  'zh-Hant': '無法儲存，仍可遊玩。|追平最佳|點擊圓心，繼續旋轉|橫向滑遠一點|畫面停頓，請橫滑重試|此裝置不支援3D。|無須填寫名字。成績僅存本機。|點擊另一側的圓心',
+  id: 'Tidak bisa menyimpan. Tetap bisa bermain.|Rekor disamai|Ketuk pusat lingkaran agar terus berputar.|Geser lebih jauh ke samping|Layar macet. Geser untuk mengulang.|Perangkat tidak mendukung 3D.|Bisa tanpa nama. Rekor lokal.|Ketuk pusat lingkaran di sisi berlawanan',
+  tr: 'Kaydedilemiyor. Oynayabilirsin.|Rekorla eşit|Dönmeye devam etmek için dairenin ortasına dokun.|Yana doğru daha uzun kaydır|Ekran dondu. Tekrar kaydır.|Bu cihaz 3D desteklemiyor.|İsim gerekmez. Rekor bu cihazda.|Karşıdaki dairenin ortasına dokun',
+  vi: 'Không lưu được. Vẫn có thể chơi.|Bằng kỷ lục|Chạm tâm vòng tròn để xoay tiếp.|Vuốt ngang xa hơn|Màn hình bị treo. Vuốt để thử lại.|Thiết bị không hỗ trợ 3D.|Chơi không cần tên. Kỷ lục trên máy.|Chạm tâm vòng tròn phía đối diện',
+  th: 'บันทึกไม่ได้ ยังเล่นได้|เท่าสถิติสูงสุด|แตะกลางวงกลมเพื่อหมุนต่อ|ปัดไปด้านข้างให้ไกลขึ้น|ภาพค้าง ปัดเพื่อลองอีกครั้ง|อุปกรณ์นี้ไม่รองรับ 3D|เล่นได้โดยไม่ใส่ชื่อ สถิติอยู่ในเครื่องนี้|แตะกลางวงกลมฝั่งตรงข้าม',
+}
+fields.push('storage','tie','tip','longer','interrupted','unsupported','anonymous','target')
 export const languages = Object.fromEntries(
   Object.entries(translations).map(([id, s]) => {
-    const values = (s + '|' + statusLabels[id]).split('|')
+    const values = (s + '|' + statusLabels[id] + '|' + playLabels[id]).split('|')
     if (values.length !== fields.length) throw Error(id)
     return [id, Object.fromEntries(fields.map((key, i) => [key, values[i]]))]
   }),

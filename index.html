@@ -32,8 +32,8 @@
       </section>
       <section id="game" hidden>
         <div id="hud">
-          <div><output>0</output> <span data-t="unit">回転</span></div>
-          <div id="judge"></div>
+          <div><output aria-live="off">0</output> <span data-t="unit">回転</span></div>
+          <div id="judge" role="status"></div>
         </div>
         <div id="arena">
           <div id="studio">
@@ -41,6 +41,7 @@
             <div id="floor"></div>
             <canvas></canvas>
           </div>
+          <div id="guide" aria-hidden="true"><i></i></div>
           <div id="mark" hidden><div></div></div>
         </div>
         <footer>
@@ -53,32 +54,74 @@
         </div>
       </section>
       <section id="result" hidden>
-        <h2 data-t="result">今回の記録</h2>
+        <h2 tabindex="-1" data-t="result">今回の記録</h2>
         <div><output>0</output> <span data-t="unit">回転</span></div>
         <div class="best">
           <span data-t="best">自己ベスト</span> <strong>0</strong> <span data-t="unit">回転</span>
-          <b id="record" data-t="record">更新！</b>
+          <b id="record" data-t="record">更新！</b><b id="delta"></b>
         </div>
         <div id="counts"></div>
-        <div id="status"></div>
+        <small id="tip" data-t="tip"></small>
+        <button class="primary" id="again" data-t="again">もう一度</button>
+        <div id="status" role="status"></div>
         <button class="rank" data-t="rank">ランキング</button>
         <div id="board"></div>
-        <button class="primary" id="again" data-t="again">もう一度</button>
         <nav>
           <button id="back" data-t="home">ホーム</button
           ><button class="share" data-t="share">Xでシェア</button
           ><button class="lab" data-t="lab">実験場</button>
         </nav>
       </section>
-      <div id="error" hidden>
-        <p role="alert"></p>
-        <button onclick="this.disabled=true;location.reload()" data-t="reload">再読み込み</button>
+      <div id="storageWarning" hidden role="status" data-t="storage"></div>
+      <div id="error" role="alertdialog" aria-modal="true" aria-labelledby="reason" hidden>
+        <p id="reason" role="alert"></p>
+        <button onclick="if (!this.disabled) { this.disabled=true; location.reload() }" data-t="reload">再読み込み</button>
       </div>
     </main>
     <dialog>
       <p></p>
       <button data-t="close" onclick="this.parentNode.close()">閉じる</button>
     </dialog>
-    <script type="module" src="src/app.js"></script>
+    <script>
+      // Independent of the module graph, including its translations.
+      const problem = document.querySelector('#error')
+      const retry = problem.querySelector('button')
+      const messages = {
+        ja: '起動できませんでした。|再読み込み',
+        en: 'Could not start.|Reload',
+        es: 'No se pudo iniciar.|Recargar',
+        pt: 'Falha ao iniciar.|Recarregar',
+        zh: '启动失败。|重新加载',
+        hant: '啟動失敗。|重新載入',
+        fr: 'Échec du démarrage.|Recharger',
+        de: 'Start fehlgeschlagen.|Neu laden',
+        ko: '시작할 수 없습니다.|새로고침',
+        ru: 'Ошибка запуска.|Перезагрузить',
+        it: 'Avvio non riuscito.|Ricarica',
+        id: 'Gagal memulai.|Muat ulang',
+        tr: 'Başlatılamadı.|Yeniden yükle',
+        vi: 'Không thể khởi động.|Tải lại',
+        th: 'เริ่มไม่ได้|โหลดใหม่',
+      }
+      function bootError() {
+        if (!problem.hidden) return
+        let lang = navigator.language
+        try {
+          const saved = JSON.parse(localStorage.getItem('head-spinner.language'))
+          if (typeof saved === 'string' && saved) lang = saved
+        } catch {}
+        const key = /^zh-(TW|HK|Hant|MO)/i.test(lang) ? 'hant' : lang.split('-')[0]
+        const msg = Object.hasOwn(messages, key) ? messages[key] : messages.en
+        document.documentElement.lang = Object.hasOwn(messages, key) ? lang : 'en'
+        document.querySelector('#reason').textContent = msg.split('|')[0]
+        retry.textContent = msg.split('|')[1]
+        document.querySelector('#play').disabled = true
+        document.querySelectorAll('section').forEach(el => el.inert = true)
+        problem.hidden = false
+        retry.focus()
+      }
+      const watchdog = setTimeout(bootError, 12000)
+      import('./src/app.js').catch(bootError).finally(() => clearTimeout(watchdog))
+    </script>
   </body>
 </html>

@@ -33,7 +33,11 @@ async function run(engine) {
     window.ms = 0
     Object.defineProperty(performance, 'now', { value: () => ms })
     for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
-      document.addEventListener(type, (e) => Object.defineProperty(e, 'timeStamp', { value: ms }), true)
+      document.addEventListener(
+        type,
+        (e) => Object.defineProperty(e, 'timeStamp', { value: ms }),
+        true,
+      )
     window.calls = { start: [], submit: [], top: 0, stored: new Set() }
     window.pending = []
     window.tick = (delta) =>
@@ -99,6 +103,13 @@ async function run(engine) {
     const main = width === 402 && height === 874
     if (main) {
       await snap('home')
+      await p.focus('#name')
+      await p.setViewportSize({ width, height: 520 })
+      await ev(0)
+      await p.fill('#name', 'Test')
+      assert.equal(await p.inputValue('#name'), 'Test')
+      await p.setViewportSize({ width, height })
+      await ev(0)
       await p.fill('#name', '   ')
       await p.tap('#mute')
       await p.evaluate(() => {
@@ -110,7 +121,10 @@ async function run(engine) {
       await p.waitForSelector('#play:enabled')
       assert.equal(await p.inputValue('#volume'), '0')
       assert.equal(await p.getAttribute('#mute', 'aria-pressed'), 'true')
+      const mutedIcon = await p.innerHTML('#mute')
       await p.tap('#mute')
+      assert.notEqual(await p.innerHTML('#mute'), mutedIcon)
+      assert.equal(await p.getAttribute('#mute', 'aria-pressed'), 'false')
       await p.evaluate(() => {
         const v = document.querySelector('#volume')
         v.value = 24
@@ -165,7 +179,9 @@ async function run(engine) {
       await snap('lean')
       await p.evaluate(() => {
         const fire = (id, type, el) =>
-          el.dispatchEvent(new PointerEvent(type, { pointerId: id, isPrimary: true, bubbles: true }))
+          el.dispatchEvent(
+            new PointerEvent(type, { pointerId: id, isPrimary: true, bubbles: true }),
+          )
         const pad = document.querySelector('#boost'),
           a = document.querySelector('#arena')
         fire(71, 'pointerdown', pad)
@@ -192,7 +208,17 @@ async function run(engine) {
       await p.setViewportSize({ width: 874, height: 402 })
       await ev(0)
       await p.waitForSelector('#paused')
+      await p.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+        document.querySelector('#resume').click()
+      })
       await ev(20000)
+      await p.evaluate(() => {
+        delete document.hidden
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      assert(await shown('#paused'))
       await p.setViewportSize({ width, height })
       await ev(0)
       await press('#resume')
@@ -203,7 +229,8 @@ async function run(engine) {
     await hit(width === 390 ? 34 : 0)
     assert.equal(await text('#judge'), width === 390 ? 'NICE' : 'great')
     if (main) await snap('great')
-    await ev(3400)
+    await ev(1850)
+    await ev(1550)
     await ev(1100)
     assert(await shown('#result'))
     if (main) {
@@ -211,14 +238,20 @@ async function run(engine) {
       assert.equal(await p.locator('#board div').count(), 32)
       assert.equal(await text('#board div:last-child bdi'), '30')
       assert.equal(await p.locator('#board b').count(), 0)
+      assert(
+        await p.evaluate(() => document.activeElement === document.querySelector('#result h2')),
+      )
       await snap('result')
       await press('#result .share')
+      assert((await p.getAttribute('textarea', 'aria-label')).includes('コピー'))
       assert((await p.inputValue('textarea')).includes(await text('#result output')))
       await p.tap('dialog > button')
     }
     await press('#back')
   }
-  for (const id of await p.locator('option').evaluateAll((options) => options.map((o) => o.value))) {
+  for (const id of await p
+    .locator('option')
+    .evaluateAll((options) => options.map((o) => o.value))) {
     await p.selectOption('#language', id)
     assert.equal(await p.getAttribute('html', 'lang'), id)
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth))
@@ -240,8 +273,12 @@ async function run(engine) {
       await p.mouse.down()
       await ev(500)
       await p.mouse.up()
-      await ev(1900)
-    } else await ev(2400)
+      await ev(800)
+      await ev(1100)
+    } else {
+      await ev(1300)
+      await ev(1100)
+    }
     await ev(1200)
     assert(await shown('#result'))
     assert.equal(await p.locator('canvas').count(), 1)
@@ -302,7 +339,9 @@ async function run(engine) {
 }
 fs.mkdirSync('.work', { recursive: true })
 ;(async () => {
-  for (const engine of process.argv.slice(2).length ? process.argv.slice(2) : ['chromium', 'webkit'])
+  for (const engine of process.argv.slice(2).length
+    ? process.argv.slice(2)
+    : ['chromium', 'webkit'])
     await run(engine)
 })().catch((e) => {
   console.error(e)

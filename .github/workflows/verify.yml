@@ -1,0 +1,29 @@
+name: Verify Head Spinner
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm test
+      - name: Check the release files
+        run: |
+          for module in src/*.js; do node --check "$module"; done
+          test -s assets/head.bin
+          test -s assets/Anton-OFL.txt
+          grep -Fq 'https://chameleonjp.com/head_spinner/' src/services.js
+          ! grep -RE 'chameleonjp-lab\.github\.io' index.html style.css src

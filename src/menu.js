@@ -10,6 +10,7 @@ const name = $('#name'),
 window.addEventListener('storageunavailable', () => {
   $('#storageWarning').hidden = false
 })
+let bestTurns = load('bestTurns', 0)
 let best = load('bestPoints', 0),
   attempt,
   result,
@@ -42,10 +43,13 @@ localize()
 name.value = load('name', '')
 name.oninput = () => save('name', name.value)
 function renderBest() {
+  document.querySelectorAll('.bestTurns').forEach((el) => (el.textContent = bestTurns))
   document.querySelectorAll('.best strong').forEach((el) => (el.textContent = best))
+  if (result && result.spins < bestTurns) $('#turnRecord').hidden = true
   if (result && result.score < best) $('#record').hidden = true
 }
 function refresh() {
+  bestTurns = Math.max(bestTurns, load('bestTurns', 0))
   best = Math.max(best, load('bestPoints', 0))
   renderBest()
 }
@@ -54,6 +58,13 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh()
 })
 window.addEventListener('storage', (e) => {
+  if (e.key === 'head-spinner.bestTurns') {
+    const value = Number(e.newValue)
+    if (Number.isSafeInteger(value) && String(value) === e.newValue)
+      bestTurns = Math.max(bestTurns, value)
+    refresh()
+    if (!navigator.locks && load('bestTurns', bestTurns) < bestTurns) save('bestTurns', bestTurns)
+  }
   if (e.key !== 'head-spinner.bestPoints' || e.newValue === null) return
   const value = Number(e.newValue)
   if (Number.isSafeInteger(value) && String(value) === e.newValue) best = Math.max(best, value)
@@ -122,8 +133,18 @@ export function finished(end) {
   result = end
   const { score } = end
   const play = version
-  $('#record').hidden = true
+  $('#record').hidden = $('#turnRecord').hidden = true
   prepareCard(end, play)
+  updateBest(
+    end.spins,
+    bestTurns,
+    (value, updated) => {
+      bestTurns = Math.max(bestTurns, value)
+      if (play === version) $('#turnRecord').hidden = !updated || end.spins < bestTurns
+      renderBest()
+    },
+    'bestTurns',
+  )
   updateBest(score, best, (value, updated) => {
     best = Math.max(value, best)
     if (play === version) $('#record').hidden = !updated || score < best

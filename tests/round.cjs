@@ -30,11 +30,11 @@ async function run(engine) {
       const start = proto.start,
         stop = proto.stop
       proto.start = function (...args) {
-        audioLog.push(['start', this.buffer.duration, args[1]])
+        if (this.loop) audioLog.push(['start', this.buffer.duration, args[1]])
         return start.apply(this, args)
       }
       proto.stop = function (...args) {
-        audioLog.push(['stop'])
+        if (this.loop) audioLog.push(['stop'])
         return stop.apply(this, args)
       }
       Object.defineProperty(navigator, 'canShare', {
@@ -124,9 +124,11 @@ async function run(engine) {
     assert(await p.evaluate(() => beforePause === document.getElementById('timer').textContent))
     assert.deepEqual(await p.evaluate(() => audioLog.map((x) => x[0])), ['start', 'stop', 'start'])
     assert.equal(await p.evaluate(() => playTo(1400)[2]), false)
-    const first = await p.evaluate(() => playTo(3500))
+    const first = await p.evaluate(() => playTo(2050))
     assert(+first[1] >= 10 && first[2])
     await snap('first')
+    // 19 turns at 3.51 s: the first burst must have cleared before turn 20.
+    assert.deepEqual((await p.evaluate(() => playTo(3500))).slice(1, 3), ['19', false])
     const extension = await p.evaluate(() => {
       while (+document.getElementById('turns').textContent < 100 && ms < originMs + 20500) {
         const view = playTo(ms - originMs + 180)
@@ -165,10 +167,10 @@ async function run(engine) {
       h: 630,
       text:
         'ヘッドスピナー\n' +
-        score +
-        ' 点 · ' +
         spins +
-        ' 回転\nhttps://chameleonjp.com/head_spinner/',
+        ' 回転 · ' +
+        score +
+        ' 点\nhttps://chameleonjp.com/head_spinner/',
     })
     const png = await p.evaluate(
       () =>

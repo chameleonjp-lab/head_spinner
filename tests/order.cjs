@@ -48,6 +48,8 @@ async function run(engine) {
     })
     const rows = await p.evaluate(async () => {
       const { Round } = await import('./src/game.js')
+      // 201 CSS px / 402 px / 125 ms = 4 widths/s. Pin the original 2.4 rps
+      // deadline and exact scores, independent of the new high-speed range.
       const r = new Round({ speed: 2.4, direction: 1 })
       r.advance(1.2)
       const D = r.mark.deadline * 1000
@@ -93,9 +95,9 @@ async function run(engine) {
         trace = []
         tones.length = 0
         $(rows.length ? 'again' : 'play').click()
-        fire('down', -80, 40, 340)
+        fire('down', -125, 40, 340)
         window.ms = start
-        fire('up', 0, 300, 340)
+        fire('up', 0, 241, 340)
       }
       async function finish(name) {
         tick(4050)
@@ -117,6 +119,8 @@ async function run(engine) {
           window.ms = start + at + delay
           if (!first) {
             tick(D + 1)
+            if (!$('mark').classList.contains('expired') || $('mark').classList.contains('retry'))
+              throw Error('a closed mark still invites a new tap')
             tick(at + delay)
             if (delay === 400) await captureDelay('pending')
           }
@@ -158,9 +162,9 @@ async function run(engine) {
       // A fresh swipe after interruption must work. Replaying the old tap after
       // committing that attempt must never reopen it or write again.
       start = ms + 200
-      fire('down', -80, 40, 340)
+      fire('down', -125, 40, 340)
       window.ms = start
-      fire('up', 0, 300, 340)
+      fire('up', 0, 241, 340)
       tick(1205)
       tick(4000)
       touch(D - 30)
@@ -187,9 +191,9 @@ async function run(engine) {
         continue
       }
       const early = trace.filter((x) => x.t < 3000)
-      assert(early.every((x) => x.word !== 'bad' && !/bad|end/.test(x.tones) && x.boost))
+      assert(early.every((x) => x.word !== 'Bad!' && !/bad|end/.test(x.tones) && x.boost))
       assert(early.slice(0, -1).every((x) => x.mark))
-      assert.equal(early.at(-1).word, 'great')
+      assert.equal(early.at(-1).word, 'Great!')
       assert.equal(early.at(-1).tones, 'start tilt great')
       assert.deepEqual(counts, { great: 1, NICE: 0, bad: 1 })
       if (!name.startsWith('resize')) assert.equal(score, 1287)
@@ -199,11 +203,11 @@ async function run(engine) {
       assert.equal(trace[0].deadline, trace[1].deadline)
     }
     for (const i of [12, 14]) assert.equal(rows[i].trace[1].turns, rows[i + 1].trace[1].turns)
-    assert(rows[16].trace.slice(1, 6).every((x) => x.word === 'bad'))
+    assert(rows[16].trace.slice(1, 6).every((x) => x.word === 'Bad!'))
     assert.equal(rows[16].trace.at(-1).tones, 'start tilt bad end')
     assert(rows[17].aborted)
     assert.equal(rows[17].trace.at(-1).writes, 1)
-    assert.equal(rows[19].trace[2].word, 'bad')
+    assert.equal(rows[19].trace[2].word, 'Bad!')
     assert.equal(rows[19].trace[2].tones, 'start tilt bad')
     assert.equal(rows[19].trace[3].tones, 'start tilt bad end')
     assert.deepEqual(rows[18], { name: 'closed', score: 562, closed: true, writes: 1 })

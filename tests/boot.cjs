@@ -46,6 +46,20 @@ async function run(engine) {
         await p.getAttribute('#volume', 'aria-label'),
       )
       assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth))
+      assert(
+        await p.evaluate(() => {
+          const link = document.querySelector('.lab')
+          const box = link.getBoundingClientRect()
+          return (
+            box.left >= 0 &&
+            box.right <= innerWidth &&
+            link.scrollWidth <= link.clientWidth &&
+            link.scrollHeight <= link.clientHeight &&
+            box.bottom <= innerHeight + 1
+          )
+        }),
+        lang,
+      )
     }
     await p.selectOption('#language', 'ja')
     assert((await p.textContent('small')).includes('この端末'))

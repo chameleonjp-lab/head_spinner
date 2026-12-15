@@ -1,3 +1,4 @@
+import { venue, palette, venueIndex } from './venue.js'
 import { pose } from './pose.js'
 import { dancer } from './model.js'
 import { lighting } from './light.js'
@@ -43,7 +44,10 @@ export async function stage(canvas) {
   })
   if (!gl) throw Error('unsupported')
   const model = await loadModel()
+  const background = canvas.parentElement.querySelector('#venue')
+  const room = background ? venue(background) : null
   const { program, draw } = lighting(gl)
+  const rim = gl.getUniformLocation(program, 'rim')
   gl.enable(gl.DEPTH_TEST)
   const dynamic = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, dynamic)
@@ -119,6 +123,12 @@ export async function stage(canvas) {
       }
       lastTime = time
     }
+    room?.(round, time, direct)
+    const level = venueIndex(round?.spins ?? 0)
+    gl.uniform3f(
+      rim,
+      ...[1, 3, 5].map((i) => (level ? parseInt(palette[level].slice(i, i + 2), 16) / 255 : 0)),
+    )
     draw(
       indices.length,
       canvas.width,
@@ -142,5 +152,6 @@ export async function stage(canvas) {
       shadow.opacity = i === 1 ? 0.31 : 1 / (1 + height * 0.17)
       shadow.transform = `translate(-50%,-50%) translate(${pixels * (x + height * 0.17)}px,${pixels * z * 0.145}px) scale(${width / 100},${(width / 100) * (1 + Math.min(0.6, height / 60))})`
     })
+    return direct
   }
 }

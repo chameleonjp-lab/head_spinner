@@ -18,7 +18,7 @@
         <div id="hero"></div>
         <div class="panel">
           <div class="best">
-            <span data-t="best">自己ベスト</span> <strong>0</strong> <span data-t="pts">点</span>
+            <span data-t="best">自己ベスト</span> <b class="bestTurns">0</b> <span data-t="unit">回転</span> · <strong>0</strong> <span data-t="pts">点</span>
           </div>
           <input id="name" maxlength="24" placeholder="名前（任意）" />
           <small data-t="privacy">名前と自己ベストはこの端末に保存されます。</small>
@@ -27,7 +27,7 @@
           <nav>
             <button class="share" data-t="share">Xでシェア</button
             ><button class="rank" data-t="rank">ランキング</button
-            ><button class="lab" data-t="lab">実験場</button>
+            ><button class="lab" data-t="lab">その他のゲーム</button>
           </nav>
         </div>
       </section>
@@ -35,18 +35,20 @@
         <div id="hud">
           <div class="meters">
             <div class="clock"><b id="timer">20.0</b> <span data-t="seconds">秒</span><b id="bonus" hidden></b></div>
+            <div class="rotations"><b id="turns">0</b> <span data-t="unit">回転</span></div>
             <div class="total"><output aria-live="off">0</output> <span data-t="pts">点</span></div>
-            <div><b id="turns">0</b> <span data-t="unit">回転</span></div>
           </div>
           <div class="track"><div id="timeBar"></div></div>
           <div class="feedback" role="status"><span id="goal"></span><span id="judge"></span><span id="points"></span></div>
         </div>
         <div id="arena">
           <div id="studio">
-            <div id="wall"></div>
             <canvas></canvas>
+            <canvas id="venue"></canvas>
             <canvas id="sparks" aria-hidden="true" hidden></canvas>
           </div>
+          <canvas id="pop" hidden aria-hidden="true"></canvas>
+          <div id="cheer" hidden></div>
           <div id="guide" aria-hidden="true"><i></i></div>
           <div id="mark" hidden><div></div></div>
         </div>
@@ -61,11 +63,19 @@
       </section>
       <section id="result" hidden>
         <h2 tabindex="-1" data-t="result">今回の記録</h2>
+        <div class="finalTurns"><b id="resultSpins">0</b> <span data-t="unit">回転</span></div>
         <div class="finalScore"><output>0</output> <span data-t="pts">点</span></div>
-        <div class="best"><b id="resultSpins">0</b> <span data-t="unit">回転</span>
-          <span class="divider" aria-hidden="true"></span>
-          <span data-t="best">自己ベスト</span> <strong>0</strong> <span data-t="pts">点</span>
-          <b id="record" data-t="record" hidden>更新！</b>
+        <div class="records">
+          <div class="best">
+            <span data-t="best">自己ベスト</span>
+            <b class="bestTurns">0</b> <span data-t="unit">回転</span>
+            <b id="turnRecord" data-t="record" hidden>更新！</b>
+          </div>
+          <div class="best">
+            <span data-t="best">自己ベスト</span>
+            <strong>0</strong> <span data-t="pts">点</span>
+            <b id="record" data-t="record" hidden>更新！</b>
+          </div>
         </div>
         <button class="primary" id="again" data-t="again">もう一度</button>
         <div id="status" role="status"></div>

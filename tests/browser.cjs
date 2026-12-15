@@ -195,7 +195,7 @@ async function run(engine) {
         fire(72, 'pointerup', a)
       })
       await ev(60)
-      assert(!['bad', 'great', 'NICE'].includes(await text('#judge')))
+      assert(!['Bad!', 'Great!', 'Nice!'].includes(await text('#judge')))
       const frozen = await p.getAttribute('#mark', 'style')
       await p.evaluate(() => {
         Object.defineProperty(document, 'hidden', { configurable: true, value: true })
@@ -227,10 +227,10 @@ async function run(engine) {
       await press('#resume')
       assert.equal(await p.getAttribute('#mark', 'style'), frozen)
       await hit(60)
-      assert.equal(await text('#judge'), 'bad')
+      assert.equal(await text('#judge'), 'Bad!')
     }
     await hit(width === 390 ? 34 : 0)
-    assert.equal(await text('#judge'), width === 390 ? 'NICE' : 'great')
+    assert.equal(await text('#judge'), width === 390 ? 'Nice!' : 'Great!')
     if (main) await snap('great')
     await ev(1850)
     await ev(1550)
@@ -284,7 +284,7 @@ async function run(engine) {
     }
     await ev(1200)
     assert(await shown('#result'))
-    assert.equal(await p.locator('canvas').count(), 2)
+    assert.equal(await p.locator('canvas').count(), 4)
     if (i === 0) {
       await press('#status button')
       assert(

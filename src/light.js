@@ -42,6 +42,7 @@ precision highp float;
 precision highp sampler2DShadow;
 uniform sampler2DShadow depth;
 uniform sampler2D printMap;
+uniform vec3 rim;
 uniform bool floorPass, fast;
 in vec3 N,C,P;
 in float G;
@@ -86,13 +87,14 @@ void main(){
   rgb+=vec3(.105,.100,.085)*denim*pow(1.-facing,2.)*(.35+.65*key);
   float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
   rgb*=1.+grain*(.098-.056*skin-.047*shoe+.065*denim);
+  rgb+=rim*edge*(.22+.48*cool);
   rgb*=mix(.45,1.,smoothstep(0.,8.,P.y));
   // Roll off highlights in the white cotton without clipping all three channels.
   vec3 high=max(vec3(0.),rgb-.8);
   result=vec4(min(rgb,vec3(.8))+high/(1.+high*4.8),1.);
 }`
 
-function link(gl, vs, fs) {
+export function link(gl, vs, fs) {
   const program = gl.createProgram()
   for (const [type, source] of [
     [gl.VERTEX_SHADER, vs],

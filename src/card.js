@@ -74,9 +74,9 @@ export function scoreCard({ score, spins }, labels, url) {
   text('HEAD', '66px Anton, sans-serif', white, 65, 115, 148)
   text('SPINNER', '66px Anton, sans-serif', lime, 223, 115, 242)
   g.restore()
-  text('SCORE', 'bold 28px sans-serif', '#b2c8cc', 71, 213, 250)
-  text(String(score), '185px Anton, sans-serif', lime, 62, 399, 500)
-  text(spins + ' ' + labels.unit, 'bold 44px system-ui, sans-serif', white, 70, 479, 500)
+  text(labels.unit, 'bold 28px sans-serif', '#b2c8cc', 71, 213, 250)
+  text(String(spins), '185px Anton, sans-serif', lime, 62, 399, 500)
+  text(score + ' ' + labels.pts, 'bold 44px system-ui, sans-serif', white, 70, 479, 500)
   text(url.replace(/^https:\/\//, ''), 'bold 26px sans-serif', '#b2c8cc', 71, 568, 489)
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
 }

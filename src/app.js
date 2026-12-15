@@ -2,7 +2,9 @@ import { started, finished, reset, labels } from './menu.js'
 import { silence, sound, prepareMusic, playMusic, pauseMusic, stopMusic } from './audio.js'
 import { Round, swipe, center, ROUND_SECONDS, BONUS_SECONDS, BONUS_SPINS } from './game.js'
 import { stage } from './stage.js'
-import { sparks } from './sparks.js'
+import { cheers } from './cheer.js'
+import { venueIndex, palette } from './venue.js'
+import { sparks, rings } from './sparks.js'
 import { captureDancer } from './card.js'
 
 const $ = (s) => document.querySelector(s)
@@ -13,6 +15,9 @@ const arena = $('#arena'),
   boost = $('#boost')
 const studio = $('#studio'),
   canvas = $('#studio canvas')
+const pop = rings($('#pop'))
+const cheer = cheers($('#cheer'))
+const words = { great: 'Great!', NICE: 'Nice!', bad: 'Bad!' }
 const effects = sparks($('#sparks'))
 const timer = $('#timer'),
   turns = $('#turns'),
@@ -44,6 +49,9 @@ const stamp = (e) => (e.timeStamp > 1e12 ? e.timeStamp - performance.timeOrigin 
 const landscape = () => matchMedia('(orientation:landscape) and (pointer:coarse)').matches
 function show(id) {
   screen = id
+  effects(null)
+  cheer(null)
+  pop(null)
   if (id !== 'result') {
     reset()
     silence()
@@ -107,12 +115,19 @@ function paint(finalFrame = false) {
     $('#goal').hidden = !!round || !!gesture
     $('#guide').hidden = !!round || !!gesture
     boost.classList.toggle('aiming', !!view?.mark)
-    marker.classList.toggle('retry', !!view?.mark?.misses)
+    // Retain the layout for contacts already in the input queue. A fresh
+    // touch cannot hit this mark once its deadline has passed.
+    marker.classList.toggle('expired', waiting)
+    marker.classList.toggle('retry', !waiting && !!view?.mark?.misses)
     const m = view?.mark,
       j = view?.judgment
     if (j !== announced) {
       announced = j
       shownAt = clock
+      if (j && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        judge.getAnimations().forEach((a) => a.cancel())
+        judge.animate([{ scale: '.8' }, { scale: '1.1', offset: 0.34 }, { scale: '1' }], 180)
+      }
     }
     const word =
       view?.end?.reason === 'time'
@@ -120,7 +135,7 @@ function paint(finalFrame = false) {
         : j && (j.word === 'bad' || clock - shownAt < 0.4)
           ? j.word
           : ''
-    const message = word || (!j && m && !waiting ? labels.target : '')
+    const message = words[word] || word || (!j && m && !waiting ? labels.target : '')
     if (judge.textContent !== message) {
       judge.dataset.grade = word
       judge.textContent = message
@@ -132,21 +147,25 @@ function paint(finalFrame = false) {
     if (!marker.hidden) {
       rect = arena.getBoundingClientRect()
       const { x, y } = center(m, rect)
-      marker.style.cssText = `left:${x}px;top:${y}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}turn`
+      marker.style.cssText = `--tint:${palette[venueIndex(view.spins)]};left:${x}px;top:${y}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}turn`
       marker.firstElementChild.style.width = marker.firstElementChild.style.height =
         2 * m.innerRadius + 'px'
     }
   }
   if (!round) drag += (targetDrag - drag) * 0.55
   try {
-    draw(
+    const fast = draw(
       view,
       view ? (waiting ? view.time : clock - landingDelay) : now(),
       drag,
       screen === 'home',
       finalFrame,
     )
-    if (screen === 'game') effects(view)
+    if (screen === 'game') {
+      effects(view, fast)
+      cheer(view)
+      pop(!view?.end && view?.judgment?.target, clock - shownAt)
+    }
     if (rect) {
       const last = layouts.at(-1)?.rect
       const at = performance.now()
@@ -376,6 +395,7 @@ function fail(key) {
   $('#error').hidden = false
   $('#error button').focus()
 }
+$('#venue').addEventListener('webglcontextlost', () => fail('graphics'))
 canvas.addEventListener('webglcontextlost', () => fail('graphics'))
 show('home')
 try {

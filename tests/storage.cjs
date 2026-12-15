@@ -63,6 +63,23 @@ async function test(engine) {
       await check(c, 20)
       await a.evaluate(() => localStorage.removeItem('head-spinner.bestPoints'))
     }
+    // Scores and spins can have different winning rounds.
+    await a.evaluate(async () => {
+      const m = await import('./src/menu.js')
+      for (const [score, spins] of [
+        [30, 3],
+        [29, 5],
+      ]) {
+        m.reset()
+        m.started()
+        m.finished({ score, spins })
+        for (const key of ['bestPoints', 'bestTurns'])
+          if (navigator.locks) await navigator.locks.request('head-spinner.' + key, () => {})
+      }
+    })
+    assert.equal(await a.textContent('#result strong'), '30')
+    assert.equal(await a.textContent('#result .bestTurns'), '5')
+    assert(await a.evaluate(() => !turnRecord.hidden && document.querySelector('#record').hidden))
     for (const value of ['"abc"', '-1', '{}', '2.5', '[11]', 'false', '1e999', '{']) {
       await a.evaluate((v) => {
         localStorage.setItem('head-spinner.bestPoints', v)

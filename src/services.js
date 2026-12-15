@@ -17,6 +17,7 @@ export function leaders(rows) {
     })
 }
 const valid = {
+  bestTurns: (value) => Number.isSafeInteger(value) && value >= 0,
   bestPoints: (value) => Number.isSafeInteger(value) && value >= 0,
   volume: (value) => Number.isInteger(value) && value >= 0 && value <= 100,
   mute: (value) => typeof value === 'boolean',
@@ -35,7 +36,7 @@ export function load(key, fallback) {
     return fallback
   }
   // A null fallback for best distinguishes blocked reads from absent/invalid data.
-  const empty = key === 'bestPoints' ? 0 : fallback
+  const empty = key === 'bestPoints' || key === 'bestTurns' ? 0 : fallback
   if (raw === null) return empty
   try {
     const value = JSON.parse(raw)
@@ -54,16 +55,16 @@ export function save(key, value) {
   }
 }
 // Serialize the comparison and write across same-origin tabs, including ties.
-export function updateBest(score, seen, done) {
+export function updateBest(score, seen, done, key = 'bestPoints') {
   const commit = () => {
-    const stored = load('bestPoints', null)
+    const stored = load(key, null)
     const prior = Math.max(seen, stored ?? 0)
     const next = Math.max(prior, score)
-    const updated = score > prior && stored !== null && save('bestPoints', next)
+    const updated = score > prior && stored !== null && save(key, next)
     done(next, updated)
   }
   if (navigator.locks)
-    navigator.locks.request('head-spinner.bestPoints', commit).catch(() => {
+    navigator.locks.request('head-spinner.' + key, commit).catch(() => {
       unavailable()
       done(Math.max(score, seen), false)
     })
@@ -92,7 +93,7 @@ export function shareText(labels, result) {
   const message =
     result == null
       ? labels.hook
-      : result.score + ' ' + labels.pts + ' · ' + result.spins + ' ' + labels.unit
+      : result.spins + ' ' + labels.unit + ' · ' + result.score + ' ' + labels.pts
   return labels.title + '\n' + message
 }
 export function shareUrl(text, url) {

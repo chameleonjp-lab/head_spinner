@@ -8,7 +8,11 @@ export function swipe({ width, dx, dy, duration }) {
   const d = Math.abs(dx)
   if (d < width * 0.12 || d < Math.abs(dy) * 1.5 || duration <= 0 || duration > 0.8)
     return { direction: 0, speed: 0 }
-  return { direction: Math.sign(dx), speed: 0.8 + 0.4 * Math.min(4, d / width / duration) }
+  const rate = d / width / duration
+  return {
+    direction: Math.sign(dx),
+    speed: rate <= 4 ? 0.8 + 0.4 * rate : Math.min(6.3, 2.4 + (rate - 4) * 0.7),
+  }
 }
 
 // Score at exact crossings, even if several turns finish in a single frame.
@@ -29,6 +33,8 @@ function coast(state, dt) {
           ? Math.expm1(drag * distance) / (drag * s)
           : t + (distance - moving) / minSpeed
       state.milestoneAt = state.time + elapsed
+      state.burstSpeed = speed
+      if (n % 30 === 0) state.cheerAt = state.milestoneAt
       if (n % BONUS_SPINS === 0) {
         state.limit += BONUS_SECONDS
         state.bonusAt = state.milestoneAt
@@ -84,6 +90,7 @@ export class Round {
       limit: ROUND_SECONDS,
       bonusAt: -Infinity,
       milestoneAt: -Infinity,
+      cheerAt: -Infinity,
       next: 1.2,
       mark: null,
       counts: { great: 0, NICE: 0, bad: 0 },
@@ -175,6 +182,8 @@ export class Round {
       const distance = Math.hypot(input.x - x, input.y - y)
       const word = grade(m, distance)
       this.judge(word, tapPoints(m, distance, to))
+      if (word === 'great')
+        this.judgment.target = { side: m.side, lower: m.lower, outerRadius: m.outerRadius }
       if (word === 'bad') {
         m.misses++
         m.deadline -= m.window / 2

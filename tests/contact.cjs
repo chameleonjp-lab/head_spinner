@@ -42,6 +42,8 @@ async function test(engine) {
     await page.waitForSelector('#play:enabled')
     const rows = await page.evaluate(async () => {
       const { Round } = await import('./src/game.js')
+      // 201 CSS px / 402 px / 125 ms = 4 widths/s. Pin the original 2.4 rps
+      // deadline and exact scores, independent of the new high-speed range.
       const r = new Round({ speed: 2.4, direction: 1 })
       r.advance(1.2)
       const deadline = 1000 * r.mark.deadline
@@ -87,9 +89,9 @@ async function test(engine) {
           fire('up', ms + 20, 300, 340)
           if (inspect()) throw Error('cancelled swipe')
         }
-        fire('down', start - 80, 40, 340)
+        fire('down', start - 125, 40, 340)
         window.ms = start + (scenario === 'cancel' ? 70 : 0)
-        fire('up', start, 300, 340)
+        fire('up', start, 241, 340)
         const origin = inspect().phase
         await tick(start + (scenario === 'miss' ? 1205 : 1300))
         const box = el('mark').getBoundingClientRect()
@@ -151,16 +153,16 @@ async function test(engine) {
       assert.equal(row.premature, 0)
       assert.equal(row.records, i + 1)
       if (['early', 'cancel'].includes(row.scenario))
-        assert(!row.end && !row.bad && row.word !== 'great')
+        assert(!row.end && !row.bad && row.word !== 'Great!')
       else if (['boost', 'longBoost'].includes(row.scenario)) {
         assert.equal(row.boosts, 1)
         assert.equal(row.tones.split(' ').filter((t) => t === 'boost').length, 1)
       } else if (['exact', 'late', 'exactInput', 'lateInput', 'miss'].includes(row.scenario)) {
-        assert.equal(row.word, 'bad')
+        assert.equal(row.word, 'Bad!')
         assert(row.end && row.bad === 1)
         assert.equal(row.tones.split(' ').filter((t) => t === 'bad').length, 1)
         assert.equal(row.tones.split(' ').filter((t) => t === 'end').length, 1)
-      } else assert(!row.end && row.word === 'great')
+      } else assert(!row.end && row.word === 'Great!')
     }
   } finally {
     await b.close()

@@ -11,7 +11,7 @@
     {"width": 400, "dx": 160, "dy": 0, "duration": 0, "expect": {"direction": 0, "speed": 0}},
     {"width": 400, "dx": 160, "dy": 0, "duration": 0.4, "expect": {"direction": 1, "speed": 1.2}},
     {"width": 400, "dx": -160, "dy": 0, "duration": 0.1, "expect": {"direction": -1, "speed": 2.4}},
-    {"width": 400, "dx": -280, "dy": 0, "duration": 0.05, "expect": {"direction": -1, "speed": 2.4}}
+    {"width": 400, "dx": -280, "dy": 0, "duration": 0.05, "expect": {"direction": -1, "speed": 6.3}}
   ],
   "motion": [
     {"initialSpeed": 0.6, "until": 4, "boostAt": [], "expect": {"speed": 0.6, "turns": 2.4, "score": 224}},

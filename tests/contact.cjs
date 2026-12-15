@@ -177,7 +177,7 @@ async function test(engine) {
       touch(15, 'down', pad)
       touch(15, 'up', pad)
       await tick(ms + 10)
-      if (el('judge').textContent !== 'great' || !el('mark').hidden)
+      if (el('judge').dataset.grade !== 'great' || !el('mark').hidden)
         throw Error('boost blocked balance')
       // Keep the successful finger down until the next target. No automatic hit.
       await tick(start + inspect().next * 1000 + 20)
@@ -189,9 +189,30 @@ async function test(engine) {
       touch(17, 'up', pad)
       touch(13, 'up', first)
       await tick(ms + 10)
-      if (el('judge').textContent !== 'NICE' || inspect().counts.bad ||
-          tones.filter((t) => t === 'boost').length !== 13)
+      if (
+        el('judge').dataset.grade !== 'NICE' ||
+        inspect().counts.bad ||
+        tones.filter((t) => t === 'boost').length !== 13
+      )
         throw Error('balance blocked boost or changed the hit area')
+      // A simultaneous second tap cannot undo a miss. Releasing the balance
+      // contact alone must allow a retry without interrupting the boost hold.
+      await tick(start + inspect().next * 1000 + 20)
+      const third = mid('mark')
+      const outside = [innerWidth - third[0], third[1]]
+      touch(21, 'down', pad, true)
+      touch(22, 'down', outside)
+      touch(23, 'down', third)
+      touch(23, 'up', third)
+      if (inspect().mark?.misses !== 1 || inspect().counts.bad !== 1)
+        throw Error('overlapping balance attempts were not isolated')
+      touch(22, 'cancel', outside)
+      window.ms += 50
+      touch(24, 'down', third)
+      touch(24, 'up', third)
+      touch(21, 'up', pad, true)
+      if (inspect().mark || inspect().counts.great !== 2 || inspect().counts.bad !== 1)
+        throw Error('cancelled contact blocked retry')
       return rows
     })
     console.table(rows)

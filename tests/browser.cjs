@@ -180,6 +180,29 @@ async function run(engine) {
     assert(coverage > 0.03, 'dancer coverage ' + coverage)
     if (main) {
       await snap('lean')
+      // Two overlapping boost contacts and a slide onto the arena must
+      // never become a balance attempt, even if the first finger lifts.
+      await p.evaluate(() => {
+        const fire = (id, type, el) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId: id,
+              pointerType: 'touch',
+              isPrimary: id === 71,
+              bubbles: true,
+            }),
+          )
+        const pad = document.querySelector('#boost'),
+          a = document.querySelector('#arena')
+        fire(71, 'pointerdown', pad)
+        fire(72, 'pointerdown', pad)
+        fire(71, 'pointermove', a)
+        fire(71, 'pointerup', a)
+        fire(72, 'pointermove', a)
+        fire(72, 'pointerup', a)
+      })
+      await ev(60)
+      assert(!['bad', 'great', 'NICE'].includes(await text('#judge')))
       const frozen = await p.getAttribute('#mark', 'style')
       await p.evaluate(() => {
         Object.defineProperty(document, 'hidden', { configurable: true, value: true })
@@ -210,29 +233,7 @@ async function run(engine) {
       await ev(0)
       await press('#resume')
       assert.equal(await p.getAttribute('#mark', 'style'), frozen)
-      // While boosting, a miss still counts. Touching both sides at once
-      // must not turn that miss into a hit or consume a second attempt.
-      await p.evaluate(() => {
-        const fire = (pointerId, type, clientX, clientY) =>
-          document.elementFromPoint(clientX, clientY).dispatchEvent(
-            new PointerEvent('pointer' + type, {
-              pointerId, pointerType: 'touch', isPrimary: pointerId === 71,
-              clientX, clientY, bubbles: true,
-            }),
-          )
-        const mid = (id) => {
-          const r = document.getElementById(id).getBoundingClientRect()
-          return [r.left + r.width / 2, r.top + r.height / 2]
-        }
-        const [x, y] = mid('mark')
-        fire(71, 'down', ...mid('boost'))
-        fire(72, 'down', x + 60, y)
-        fire(73, 'down', x, y)
-        fire(71, 'up', ...mid('boost'))
-        fire(73, 'up', x, y)
-        fire(72, 'cancel', x + 60, y)
-      })
-      await ev(0)
+      await hit(60)
       assert.equal(await text('#judge'), 'bad')
     }
     await hit(width === 390 ? 34 : 0)

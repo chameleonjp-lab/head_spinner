@@ -1,5 +1,8 @@
 # 実装と確認記録
 
+[PR #3 後のゲーム本体修正・比較動画・検査記録](follow-up.md)
+
+以下はPR #3当時の記録。
 [実際の画面](screens.jpg) ・ [プレイ映像](play.mp4) ・ [5サイズ](sizes.jpg)
 
 - 対象は chameleonjp-lab/head_spinner の feat/head-spinner。開始時のmainは7b83035、設計PR #2 は未マージだったためその先端afe6cf2で着手。作業中にマージを確認し、設計資料の差分がないことを確認してmainの `f1c6eb4c79e4448e218a57221ad68871c35cc5d1` に基点を更新した。要件と付録Aを優先。

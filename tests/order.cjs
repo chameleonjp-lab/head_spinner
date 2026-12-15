@@ -14,7 +14,7 @@ async function run(engine) {
       window.writes = 0
       const set = Storage.prototype.setItem
       Storage.prototype.setItem = function (k, v) {
-        if (k === 'head-spinner.best') writes++
+        if (k === 'head-spinner.bestPoints') writes++
         set.call(this, k, v)
       }
     })
@@ -24,6 +24,7 @@ async function run(engine) {
         contentType: 'text/javascript',
         body:
           src
+            .replace('finished(round.end)', 'window.finalCounts = round.counts; finished(round.end)')
             .replaceAll('requestAnimationFrame(frame)', 'window.step = frame')
             .replace('new Round(launch)', "new Round(launch,()=>['right','lower'])") +
           '\nwindow.inspect=()=>round',
@@ -100,12 +101,12 @@ async function run(engine) {
         tick(4050)
         tick(6100)
         tick(7000)
-        if (navigator.locks) await navigator.locks.request('head-spinner.best', () => {})
+        if (navigator.locks) await navigator.locks.request('head-spinner.bestPoints', () => {})
         rows.push({
           name,
           trace,
           score: +document.querySelector('#result output').textContent,
-          counts: $('counts').textContent,
+          counts: window.finalCounts,
         })
       }
       for (const delay of [70, 150, 400, 450, 1120])
@@ -182,7 +183,7 @@ async function run(engine) {
     for (const row of rows) console.log(JSON.stringify(row))
     for (const { name, trace, score, counts } of rows.slice(0, 12)) {
       if (name.startsWith('1120')) {
-        assert.equal(score, 4)
+        assert.equal(score, 562)
         continue
       }
       const early = trace.filter((x) => x.t < 3000)
@@ -190,8 +191,8 @@ async function run(engine) {
       assert(early.slice(0, -1).every((x) => x.mark))
       assert.equal(early.at(-1).word, 'great')
       assert.equal(early.at(-1).tones, 'start tilt great')
-      assert.match(counts, /great1NICE0bad1/)
-      if (!name.startsWith('resize')) assert.equal(score, 8)
+      assert.deepEqual(counts, { great: 1, NICE: 0, bad: 1 })
+      if (!name.startsWith('resize')) assert.equal(score, 1287)
     }
     for (const { trace } of rows.slice(12, 16)) {
       assert.equal(trace[0].radius, trace[1].radius)
@@ -205,7 +206,7 @@ async function run(engine) {
     assert.equal(rows[19].trace[2].word, 'bad')
     assert.equal(rows[19].trace[2].tones, 'start tilt bad')
     assert.equal(rows[19].trace[3].tones, 'start tilt bad end')
-    assert.deepEqual(rows[18], { name: 'closed', score: 4, closed: true, writes: 1 })
+    assert.deepEqual(rows[18], { name: 'closed', score: 562, closed: true, writes: 1 })
   } finally {
     await browser.close()
   }

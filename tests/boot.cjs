@@ -149,7 +149,7 @@ async function run(engine) {
       }, failure)
       await p.waitForSelector('#error')
       await p.waitForTimeout(1200)
-      assert.equal(await p.evaluate(() => localStorage.getItem('head-spinner.best')), null)
+      assert.equal(await p.evaluate(() => localStorage.getItem('head-spinner.bestPoints')), null)
       await p.tap('#error button')
       await p.waitForSelector('#play:enabled')
     }

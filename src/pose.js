@@ -63,14 +63,14 @@ export function pose(r, time, drag = 0, home = false) {
   const lean = ((tilt + (18 * side - tilt) * brake) * PI) / 180
   const kick = (delay) => {
     let sum = 0
-    for (const at of r?.boosts ?? []) {
+    for (const { at } of r?.boosts ?? []) {
       const u = t - at - delay
       sum += smooth(u / 0.105) * (1 - smooth((u - 0.105) / 0.19))
     }
     return Math.tanh(sum * 1.18) * (1 - brake)
   }
   const recent = (r?.boosts ?? []).reduce(
-    (sum, at) => sum + 0.35 * (1 - smooth((t - at) / 0.105)),
+    (sum, { at, amount }) => sum + amount * (1 - smooth((t - at) / 0.105)),
     0,
   )
   const fast = smooth((speed - recent - 0.65) / 3.8)

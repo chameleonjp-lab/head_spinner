@@ -56,7 +56,7 @@ for (const direction of [1, -1]) {
         expect.first,
       )
   }
-  r.advance(4)
+  r.advance(3.5)
   match({ ...r.mark, ...center(r.mark, stage) }, expect.second)
   r.advance(10)
   const { first, second, ...end } = expect
@@ -64,13 +64,14 @@ for (const direction of [1, -1]) {
 }
 for (const degrees of [359, 360, 719, 720]) {
   const r = new Round({ speed: 1.8, direction: 1 })
-  r.advance(1.2)
-  r.turns = degrees / 360
-  r.mark.deadline = r.time
-  r.advance(r.time, { action: 'boost' })
+  const end = Math.expm1(0.07 * degrees / 360) / (0.07 * r.speed)
+  r.next = 0
+  r.advance(0)
+  r.mark.deadline = end
+  r.advance(end, { action: 'boost' })
   const speed = r.speed
   r.advance(20, { action: 'boost' })
-  assert.equal(r.end.score, Math.floor(degrees / 360))
+  assert.equal(r.end.spins, Math.floor(degrees / 360))
   assert.equal(r.speed, speed)
   assert.equal(r.boosts.length, 0)
 }

@@ -12,7 +12,7 @@ async function test(engine) {
       window.writes = 0
       const set = Storage.prototype.setItem
       Storage.prototype.setItem = function (k, v) {
-        if (k === 'head-spinner.best') writes++
+        if (k === 'head-spinner.bestPoints') writes++
         set.call(this, k, v)
       }
     })
@@ -21,12 +21,12 @@ async function test(engine) {
         const m = await import('./src/menu.js')
         m.reset()
         m.started()
-        m.finished({ score })
-        if (navigator.locks) await navigator.locks.request('head-spinner.best', () => {})
+        m.finished({ score, spins: 1 })
+        if (navigator.locks) await navigator.locks.request('head-spinner.bestPoints', () => {})
       }, n)
     const check = async (page, expected) => {
       const value = await page.evaluate(() => [
-        localStorage.getItem('head-spinner.best'),
+        localStorage.getItem('head-spinner.bestPoints'),
         document.querySelector('#home strong').textContent,
         document.querySelector('#record').hidden,
         writes,
@@ -53,19 +53,19 @@ async function test(engine) {
       await c.waitForTimeout(150)
       const values = await check(c, 20)
       assert(values[2])
-      assert.equal(await c.textContent('#delta'), '−13 回転')
+      assert.equal(await c.textContent('#result strong'), '20')
       if (order === 'high') assert.equal(values[3], 0)
       await finish(a, 20)
       assert.deepEqual((await check(a, 20)).slice(2), [true, 1])
-      assert.equal(await a.textContent('#delta'), '自己ベストタイ')
+      assert.equal(await a.textContent('#result strong'), '20')
       await c.reload()
       await c.waitForSelector('#play:enabled')
       await check(c, 20)
-      await a.evaluate(() => localStorage.removeItem('head-spinner.best'))
+      await a.evaluate(() => localStorage.removeItem('head-spinner.bestPoints'))
     }
     for (const value of ['"abc"', '-1', '{}', '2.5', '[11]', 'false', '1e999', '{']) {
       await a.evaluate((v) => {
-        localStorage.setItem('head-spinner.best', v)
+        localStorage.setItem('head-spinner.bestPoints', v)
         localStorage.setItem('head-spinner.name', '"Kai"')
       }, value)
       await a.reload()
@@ -80,7 +80,7 @@ async function test(engine) {
         volume: 0,
         mute: true,
         name: 'Kai',
-        best: 42,
+        bestPoints: 42,
       }))
         localStorage.setItem('head-spinner.' + k, JSON.stringify(v))
       localStorage.setItem('head-spinner.volume', '999')
@@ -97,7 +97,7 @@ async function test(engine) {
         volume: 0,
         mute: 'false',
         name: {},
-        best: 7,
+        bestPoints: 7,
       }))
         localStorage.setItem('head-spinner.' + k, JSON.stringify(v))
     })

@@ -169,7 +169,7 @@ async function run(engine, base) {
       await p.touchscreen.tap(201, 810)
       await p.touchscreen.tap(201, 810)
       await p.waitForSelector('#again')
-      assert.equal(await p.textContent('#counts div:first-child'), 'great1')
+      assert.equal(await p.evaluate(() => samples.judgment.length), i + 1)
       await p.tap('#again')
       heap.push(await memory())
       rss.push(residentKiB())

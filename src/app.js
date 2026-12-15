@@ -1,7 +1,9 @@
 import { started, finished, reset, labels } from './menu.js'
-import { silence, sound } from './audio.js'
-import { Round, swipe, center } from './game.js'
+import { silence, sound, prepareMusic, playMusic, pauseMusic, stopMusic } from './audio.js'
+import { Round, swipe, center, ROUND_SECONDS, BONUS_SECONDS, BONUS_SPINS } from './game.js'
 import { stage } from './stage.js'
+import { sparks } from './sparks.js'
+import { captureDancer } from './card.js'
 
 const $ = (s) => document.querySelector(s)
 if (!$('#error').hidden) throw Error('Startup expired')
@@ -10,7 +12,12 @@ const arena = $('#arena'),
   judge = $('#judge'),
   boost = $('#boost')
 const studio = $('#studio'),
-  canvas = $('canvas')
+  canvas = $('#studio canvas')
+const effects = sparks($('#sparks'))
+const timer = $('#timer'),
+  turns = $('#turns'),
+  bonus = $('#bonus'),
+  points = $('#points')
 let targetDrag = 0,
   draw,
   screen,
@@ -40,6 +47,7 @@ function show(id) {
   if (id !== 'result') {
     reset()
     silence()
+    stopMusic()
   }
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id
   window.scrollTo(0, 0)
@@ -58,10 +66,15 @@ function show(id) {
   if (id === 'home') $('#hero').append(studio)
   if (id === 'game') {
     $('#hint').textContent = labels.swipe
+    bonus.textContent = '+' + BONUS_SECONDS + ' ' + labels.seconds
+    $('#goal').textContent =
+      BONUS_SPINS + ' ' + labels.unit + '  →  +' + BONUS_SECONDS + ' ' + labels.seconds
     arena.prepend(studio)
+    prepareMusic()
     if (landscape()) pause()
   }
   paint()
+  if (id === 'game' && !paused && draw) captureDancer(canvas)
   if (id === 'result') $('#result h2').focus()
 }
 // Only an unconfirmed timeout waits for in-flight contacts. Scoring always stops at D.
@@ -79,8 +92,19 @@ function paint(finalFrame = false) {
     const score = String(round?.score ?? 0)
     const counter = $('#hud output')
     if (counter.textContent !== score) counter.textContent = score
+    const count = String(round?.spins ?? 0)
+    if (turns.textContent !== count) turns.textContent = count
+    const remaining = round?.remaining ?? ROUND_SECONDS
+    const seconds = (Math.ceil(remaining * 10) / 10).toFixed(1)
+    if (timer.textContent !== seconds) {
+      timer.textContent = seconds
+      timer.parentElement.classList.toggle('urgent', remaining <= 5)
+      $('#timeBar').style.transform = `scaleX(${Math.min(1, remaining / ROUND_SECONDS)})`
+    }
+    bonus.hidden = !round || round.time - round.bonusAt > 1.1 || !!view.end
     boost.hidden = !view || !!view.end
     $('#hint').hidden = !!round
+    $('#goal').hidden = !!round || !!gesture
     $('#guide').hidden = !!round || !!gesture
     boost.classList.toggle('aiming', !!view?.mark)
     marker.classList.toggle('retry', !!view?.mark?.misses)
@@ -90,13 +114,21 @@ function paint(finalFrame = false) {
       announced = j
       shownAt = clock
     }
-    const word = j && (j.word === 'bad' || clock - shownAt < 0.4) ? j.word : ''
+    const word =
+      view?.end?.reason === 'time'
+        ? 'TIME UP'
+        : j && (j.word === 'bad' || clock - shownAt < 0.4)
+          ? j.word
+          : ''
     const message = word || (!j && m && !waiting ? labels.target : '')
     if (judge.textContent !== message) {
       judge.dataset.grade = word
       judge.textContent = message
     }
-    marker.hidden = !m || !!view.end
+    const extra = word && word === j?.word && j.points ? '+' + j.points : ''
+    if (points.textContent !== extra) points.textContent = extra
+    // A new target must never appear during the last input hold after time is up.
+    marker.hidden = !m || !!view.end || (waiting && !layouts.length)
     if (!marker.hidden) {
       rect = arena.getBoundingClientRect()
       const { x, y } = center(m, rect)
@@ -114,6 +146,7 @@ function paint(finalFrame = false) {
       screen === 'home',
       finalFrame,
     )
+    if (screen === 'game') effects(view)
     if (rect) {
       const last = layouts.at(-1)?.rect
       const at = performance.now()
@@ -139,7 +172,7 @@ function advance() {
   round = accepted.preview(clock)
   waiting = false
   if (!round.end) return
-  if (!layouts.length) return interrupt()
+  if (round.end.reason === 'fall' && !layouts.length) return interrupt()
   if (!accepted.end) {
     if (clock < round.end.at + queueSeconds) {
       waiting = true
@@ -148,7 +181,8 @@ function advance() {
     accepted = round
     landingDelay = queueSeconds
   }
-  if (!round.mark.misses && !timeoutTone) {
+  stopMusic()
+  if (round.end.reason === 'fall' && !round.mark.misses && !timeoutTone) {
     sound('bad')
     timeoutTone = true
   }
@@ -159,7 +193,7 @@ function advance() {
 }
 function contact(ms, input) {
   if (ms < inputFloor || accepted.end) return
-  const limit = round.mark?.deadline
+  const limit = round.end?.at ?? round.mark?.deadline
   const time = (ms - start) / 1000
   if (limit !== undefined) {
     const deadline = start + limit * 1000
@@ -183,7 +217,7 @@ function contact(ms, input) {
   inputFloor = ms
   const previous = accepted.judgment
   accepted.advance(time, input, rect)
-  if (accepted.end && !layouts.length) return interrupt()
+  if (accepted.end?.reason === 'fall' && !layouts.length) return interrupt()
   if (input.action === 'boost' && !accepted.end) {
     sound('boost')
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -197,13 +231,7 @@ function result() {
   const score = round.end.score
   finished(round.end)
   $('#result output').textContent = score
-  $('#counts').replaceChildren(
-    ...Object.entries(round.counts).map(([word, count]) => {
-      const div = document.createElement('div')
-      div.innerHTML = '<b data-grade="' + word + '">' + word + '</b>' + count
-      return div
-    }),
-  )
+  $('#resultSpins').textContent = round.end.spins
   show('result')
 }
 function frame() {
@@ -223,6 +251,7 @@ function pause() {
   if (screen !== 'game' || !$('#error').hidden) return
   advance()
   silence()
+  pauseMusic()
   paused = true
   gesture = null
   targetDrag = 0
@@ -237,7 +266,9 @@ $('#resume').onclick = () => {
   start = inputFloor - clock * 1000
   paused = false
   $('#paused').hidden = true
+  if (accepted && !accepted.end) playMusic()
   paint()
+  if (!accepted && draw) captureDancer(canvas)
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && paused && !$('#resume').hidden && $('#error').hidden) $('#resume').focus()
@@ -316,6 +347,7 @@ function release(e) {
   round.phase = start / 1000
   round.drag = drag
   started()
+  playMusic()
   sound('start')
   paint()
 }
@@ -333,6 +365,7 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
 $('#play').onclick = $('#again').onclick = () => show('game')
 $('#back').onclick = () => show('home')
 function fail(key) {
+  stopMusic()
   silence()
   paused = true
   draw = gesture = accepted = round = null

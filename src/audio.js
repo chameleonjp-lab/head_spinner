@@ -83,3 +83,69 @@ document.addEventListener('click', (e) => {
   if (!mute.contains(e.target)) unlock()
 })
 update()
+
+// Only fetch one track per round. A stale decode must never play over a retry.
+export const tracks = ['east-side', 'west-side', 'old-school-hip-hop', 'block-party']
+let music
+export function prepareMusic() {
+  stopMusic()
+  unlock()
+  if (!ctx || muted || !Number(volume.value)) return
+  const track = tracks[Math.floor(Math.random() * tracks.length)]
+  const song = { controller: new AbortController(), playing: false, offset: 0 }
+  music = song
+  fetch(new URL(`../assets/bgm/${track}.mp3`, import.meta.url), { signal: song.controller.signal })
+    .then((response) => {
+      if (!response.ok) throw Error('BGM')
+      return response.arrayBuffer()
+    })
+    .then((bytes) => music === song && ctx.decodeAudioData(bytes))
+    .then((buffer) => {
+      if (music !== song) return
+      song.buffer = buffer
+      if (song.playing) playMusic()
+    })
+    .catch(() => {
+      // A missing track should leave the game and sound effects usable.
+      if (music === song) stopMusic()
+    })
+}
+
+export function playMusic() {
+  if (!music || muted || !Number(volume.value) || document.hidden) return
+  unlock()
+  music.playing = true
+  if (!music.buffer || music.node) return
+  try {
+    const node = ctx.createBufferSource()
+    node.buffer = music.buffer
+    node.loop = true
+    const gain = ctx.createGain()
+    gain.gain.value = volume.value * 0.005
+    node.connect(gain).connect(ctx.destination)
+    node.onended = () => {
+      node.disconnect()
+      gain.disconnect()
+    }
+    node.start(0, music.offset)
+    music.node = node
+    music.started = ctx.currentTime
+  } catch {
+    stopMusic()
+  }
+}
+
+export function pauseMusic() {
+  if (!music) return
+  music.playing = false
+  if (!music.node) return
+  music.offset = (music.offset + ctx.currentTime - music.started) % music.buffer.duration
+  music.node.stop()
+  music.node = null
+}
+
+export function stopMusic() {
+  pauseMusic()
+  music?.controller.abort()
+  music = null
+}

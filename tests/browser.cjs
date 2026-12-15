@@ -58,6 +58,7 @@ async function run(engine) {
     top:async()=>{
       calls.top++
       if(window.failList)throw Error()
+      if(window.delayList)await new Promise(resolve=>window.returnList=resolve)
       return Array.from({length:34},(_,i)=>({name:i===0?'<b>Ω</b>':'player'+i,score:i>=29&&i<=31?5:34-i}))
     }
    }`,
@@ -277,6 +278,15 @@ async function run(engine) {
   await p.evaluate(() => (window.failList = false))
   await press('dialog p button')
   assert.equal(await p.locator('dialog p div').count(), 32)
+  await p.tap('dialog > button')
+  await p.evaluate(() => (window.delayList = true))
+  await press('#home .rank')
+  await p.tap('dialog > button')
+  await press('#home .share')
+  await p.evaluate(() => window.returnList())
+  await ev(0)
+  assert(await shown('dialog textarea'), 'A delayed ranking replaced the share text')
+  await p.tap('dialog > button')
   // Simulate a model fetch failure and then recover through the visible button.
   await p.route('**/head.bin', (route) => route.fulfill({ status: 503, body: '' }), { times: 1 })
   await p.reload()

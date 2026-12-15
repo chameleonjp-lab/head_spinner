@@ -73,9 +73,9 @@ volume.oninput = () => {
   unlock()
 }
 document.addEventListener('pointerdown', (e) => {
-  if (e.target !== mute) unlock()
+  if (!mute.contains(e.target)) unlock()
 })
 document.addEventListener('click', (e) => {
-  if (e.target !== mute) unlock()
+  if (!mute.contains(e.target)) unlock()
 })
 update()

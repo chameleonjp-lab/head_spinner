@@ -4,6 +4,7 @@ import { pose, sub } from '../src/pose.js'
 import { dancer } from '../src/model.js'
 import { Round } from '../src/game.js'
 const model = dancer(readFileSync('assets/head.bin').buffer)
+assert.throws(() => dancer(new ArrayBuffer(12)), /Invalid head mesh/)
 let maxX = 0,
   maxY = 0,
   minY = Infinity,

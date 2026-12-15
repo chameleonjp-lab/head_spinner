@@ -49,13 +49,15 @@ function action(parent, label, fn) {
   button.onclick = fn
   parent.append(button)
 }
+const active = new WeakMap()
 function modal() {
   const content = $('dialog p')
+  // The ranking and the share sheet reuse the same dialog.
+  active.delete(content)
   content.replaceChildren()
   dialog.showModal()
   return content
 }
-const active = new WeakMap()
 async function ranking(target) {
   const request = {},
     current = version

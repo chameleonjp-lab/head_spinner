@@ -47,14 +47,19 @@ function show(id) {
 function paint() {
   if (screen === 'result' || paused || !draw) return
   if (screen === 'game') {
-    $('#hud output').textContent = round?.score ?? 0
+    const score = String(round?.score ?? 0)
+    const counter = $('#hud output')
+    if (counter.textContent !== score) counter.textContent = score
     boost.hidden = !round || !!round.end
     $('#hint').hidden = !!round
     const m = round?.mark,
       j = round?.judgment
     const word = j && clock - j.at < 0.4 ? j.word : ''
-    judge.dataset.grade = word
-    judge.textContent = word || (!j && m ? labels.tap : '')
+    const message = word || (!j && m ? labels.tap : '')
+    if (judge.textContent !== message) {
+      judge.dataset.grade = word
+      judge.textContent = message
+    }
     marker.hidden = !m || !!round.end
     if (!marker.hidden) {
       const { x, y } = center(m, arena.getBoundingClientRect())

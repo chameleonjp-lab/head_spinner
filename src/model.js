@@ -12,9 +12,13 @@ const tint = (c, f) => [16, 8, 0].map((n) => (((c >> n) & 255) * f) / 255)
 // The same topology is reused across poses. All fabric folds are in local space.
 export function dancer(buffer) {
   const count = new Uint16Array(buffer, 0, 1)[0]
+  const indexBytes = buffer.byteLength - 2 - 9 * count
+  if (!count || count > 20000 || indexBytes <= 0 || indexBytes % 6 || indexBytes > 180000)
+    throw Error('Invalid head mesh')
   const points = new Int16Array(buffer, 2, 3 * count)
   const colors = new Uint8Array(buffer, buffer.byteLength - 3 * count)
-  const faces = new Uint16Array(buffer, 2 + 6 * count, (buffer.byteLength - 2 - 9 * count) / 2)
+  const faces = new Uint16Array(buffer, 2 + 6 * count, indexBytes / 2)
+  if (faces.some((i) => i >= count)) throw Error('Invalid head mesh index')
   const data = new Float32Array(40000 * 9),
     indices = new Uint16Array(230000)
   let v = 0,

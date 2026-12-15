@@ -27,7 +27,7 @@ jobs:
           const url = 'https://chameleonjp.com/head_spinner/'
           const name = process.env.BROWSER
           ;(async () => {
-            const browser = await driver[name].launch(name === 'chromium' ? {args:['--enable-unsafe-swiftshader']} : { headless: false })
+            const browser = await driver[name].launch(name === 'chromium' ? {args:['--enable-unsafe-swiftshader']} : { headless: true })
             try {
               console.log(name, browser.version(), url)
               const p = await browser.newPage({isMobile:true,hasTouch:true,locale:'ja-JP',viewport:{width:402,height:874},serviceWorkers:'block'})
@@ -47,7 +47,11 @@ jobs:
               assert.equal(await p.locator('.rank:visible').count(),0)
               for(const [width,height] of [[320,568],[390,844],[430,932],[402,874]]){
                 await p.setViewportSize({width,height})
-                assert(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth))
+                await p.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))})
+                await p.waitForFunction(expected=>innerWidth === expected, width)
+                const dims=await p.evaluate(()=>({scroll:document.documentElement.scrollWidth,inner:innerWidth,body:document.body.scrollWidth,play:document.getElementById('play').getBoundingClientRect().bottom}))
+                console.log('Dimensions',width,height,JSON.stringify(dims))
+                assert(dims.scroll<=dims.inner && dims.body<=dims.inner)
                 assert(await p.isVisible('#play'))
                 console.log('Ready',width,height)
               }
@@ -57,7 +61,7 @@ jobs:
               const y=area.y+area.height/2
               await p.mouse.move(area.x+0.18*area.width,y)
               await p.mouse.down()
-              await p.mouse.move(area.x+0.82*area.width,y,{steps:4})
+              await p.mouse.move(area.x+0.82*area.width,y,{steps:2})
               await p.mouse.up()
               await p.waitForSelector('#boost')
               await p.waitForSelector('#result')

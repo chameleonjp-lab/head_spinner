@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" preserveAspectRatio="none">
+<defs>
+ <radialGradient id="wall" cy=".74" r=".72"><stop stop-color="#759298"/><stop offset=".44" stop-color="#385460"/><stop offset=".8" stop-color="#1d303a"/><stop offset="1" stop-color="#0a1018"/></radialGradient>
+ <linearGradient id="window" x2=".3" y2="1"><stop stop-color="#374f57"/><stop offset=".6" stop-color="#96b8bb"/><stop offset="1" stop-color="#f5e8cc"/></linearGradient>
+ <linearGradient id="beam" x2=".3" y2="1"><stop stop-color="#fffada" stop-opacity=".23"/><stop offset="1" stop-color="#f2ffff" stop-opacity="0"/></linearGradient>
+ <pattern id="panes" width="35" height="49" patternUnits="userSpaceOnUse"><path d="M0 0H35V49H0Z" stroke="#131e23" stroke-width="4" fill="none"/><path d="M2 4V47H34" stroke="#fff" stroke-opacity=".35" fill="none"/></pattern>
+ <pattern id="brick" width="66" height="28" patternUnits="userSpaceOnUse"><path d="M0 0H66M0 14H66M0 0V14M33 14V28" fill="none" stroke="#10151b" opacity=".28"/></pattern>
+ <g id="wing">
+ <path fill="#111e25" d="M0 0H110V900H0Z"/>
+ <path fill="url(#window)" d="M0 196H100V700H0Z"/>
+ <path fill="url(#panes)" d="M0 196H100V700H0Z"/>
+ <path d="M0 395H105M0 593H105M70 180V720" stroke="#18252b" stroke-width="7"/>
+ <path d="M116 0V900M135 0V900" stroke="#121e24" stroke-width="9"/>
+ <path d="M104 0V900M139 0V900" stroke="#86a4a6" opacity=".5" stroke-width="3"/>
+ <path d="M115 140L265 0M115 190L305 0" stroke="#101920" stroke-width="17"/>
+ <path fill="#17252d" d="M0 711H116V900H0Z"/>
+ <path fill="#526570" d="M0 707H116V719H0Z"/>
+ </g>
+</defs>
+<path fill="url(#wall)" d="M0 0H600V900H0Z"/>
+<path fill="url(#brick)" d="M0 0H600V900H0Z"/>
+<use href="#wing"/><use href="#wing" transform="translate(600) scale(-1 1)"/>
+<path fill="#0a1018" d="M0 865H600V900H0Z"/>
+<path d="M0 838H600M0 856H600" stroke="#17222b" stroke-width="6"/>
+<path d="M0 318L105 318L600 900H361ZM0 566L101 566L440 900H201Z" fill="url(#beam)"/>
+</svg>

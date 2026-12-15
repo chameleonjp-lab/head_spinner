@@ -1,0 +1,111 @@
+import { pose } from './pose.js'
+import { dancer } from './model.js'
+const vertex = `#version 300 es
+in vec3 position, normal, color;
+uniform vec2 size;
+uniform float base;
+out vec3 N, C, P;
+void main(){
+  N=normal; C=color; P=position;
+  gl_Position=vec4(position.x*size.x,base+(position.y-.145*position.z)*size.y,-(position.z+.145*position.y)/250.,1.);
+}`
+const fragment = `#version 300 es
+precision highp float;
+in vec3 N,C,P;
+out vec4 result;
+void main(){
+ vec3 n=normalize(N);
+ if(dot(n,vec3(0,.145,1))<0.) n=-n;
+ vec3 light=normalize(vec3(-.72,1,.46));
+ float key=max(0.,dot(light,n));
+ float rim=pow(max(0.,dot(n,normalize(vec3(.95,.25,-.45)))),2.);
+ float weave=fract(sin(dot(gl_FragCoord.xy,vec2(13.1,47.3)))*4234.5);
+ vec3 rgb=C*(vec3(.47,.51,.59)+vec3(.70,.66,.56)*key+.055*weave)
+   +vec3(.32,.46,.52)*rim+.12*pow(max(0.,dot(normalize(light+vec3(0,0,1)),n)),15.);
+ result=vec4(rgb*mix(.54,1.,smoothstep(0.,8.,P.y)),1.);
+}`
+export async function stage(canvas) {
+  const res = await fetch(new URL('../assets/head.bin', import.meta.url))
+  if (!res.ok) throw Error(res.status)
+  const model = dancer(await res.arrayBuffer())
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, preserveDrawingBuffer: false })
+  if (!gl) throw Error('WebGL2')
+  const program = gl.createProgram()
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ]) {
+    const shader = gl.createShader(type)
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
+    gl.attachShader(program, shader)
+  }
+  gl.linkProgram(program)
+  gl.useProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
+  gl.enable(gl.DEPTH_TEST)
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
+  for (const [i, key] of ['position', 'normal', 'color'].entries()) {
+    const id = gl.getAttribLocation(program, key)
+    gl.enableVertexAttribArray(id)
+    gl.vertexAttribPointer(id, 3, gl.FLOAT, false, 36, i * 12)
+  }
+  const size = gl.getUniformLocation(program, 'size'),
+    base = gl.getUniformLocation(program, 'base')
+  const shadows = Array.from({ length: 6 }, () => {
+    const el = document.createElement('i')
+    canvas.before(el)
+    return el
+  })
+  let initialized = false,
+    parity = 0
+  return (round, time, drag, home) => {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight,
+      dpr = Math.min(2, devicePixelRatio)
+    if (!w || !h) return
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr)
+      canvas.height = Math.round(h * dpr)
+    }
+    // WPE can retain a tiny native viewport after a screenshot even when VIEWPORT reads correctly.
+    // Alternate symmetric overscan to invalidate it, compensating in the projection below.
+    parity = 1 - parity
+    gl.viewport(-parity, 0, canvas.width + 2 * parity, canvas.height)
+    const pixels = Math.min(w / (home ? 186 : 226), h / (home ? 190 : 219))
+    const p = pose(round, time, drag, home)
+    const { vertices, indices } = model(p)
+    if (!initialized) {
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW)
+      initialized = true
+    }
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW)
+    gl.uniform2f(
+      size,
+      (((2 * pixels) / w) * canvas.width) / (canvas.width + 2 * parity),
+      (2 * pixels) / h,
+    )
+    gl.uniform1f(base, -0.76)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0)
+    const parts = [p.root, p.waist, ...p.limbs.flatMap((l) => [l.wrist, l.ankle])]
+    parts.forEach(([x, y, z], i) => {
+      const width = (i === 1 ? 130 : 36 + y * 0.58) * pixels
+      const opacity = i === 1 ? 0.48 : 0.98 / (1 + Math.max(0, y - 10) * 0.08)
+      shadows[i].style.cssText =
+        'width:' +
+        width +
+        'px;height:' +
+        width * 0.21 +
+        'px;opacity:' +
+        opacity +
+        ';transform:translate(-50%,-50%) translate(' +
+        pixels * (x + y * 0.17) +
+        'px,' +
+        pixels * z * 0.145 +
+        'px)'
+    })
+  }
+}

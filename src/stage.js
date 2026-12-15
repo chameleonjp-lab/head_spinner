@@ -93,7 +93,7 @@ export async function stage(canvas) {
   })
   let initialized = false,
     parity = 0
-  return (round, time, drag, home) => {
+  return (round, time, drag, home, finalFrame = false) => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
       dpr = Math.min(2, devicePixelRatio)
@@ -111,7 +111,6 @@ export async function stage(canvas) {
     const { vertices, indices } = model(p)
     if (!initialized) {
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW)
-      initialized = true
     }
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW)
     gl.uniform2f(
@@ -122,7 +121,11 @@ export async function stage(canvas) {
     gl.uniform1f(base, -0.76)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0)
-    if (gl.isContextLost()) throw Error('WebGL2')
+    // WebGL can signal a failed draw without throwing or losing the context.
+    // Read sticky errors at the two commit points, avoiding a sync on every frame.
+    if (gl.isContextLost() || ((!initialized || finalFrame) && gl.getError() !== gl.NO_ERROR))
+      throw Error('WebGL2')
+    initialized = true
     const parts = [p.root, p.waist, ...p.limbs.flatMap((l) => [l.wrist, l.ankle])]
     parts.forEach(([x, y, z], i) => {
       const width = (i === 1 ? 130 : 36 + y * 0.58) * pixels

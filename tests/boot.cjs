@@ -29,6 +29,10 @@ async function run(engine) {
           return response
         }
       }
+      if (mode === 'draw')
+        WebGL2RenderingContext.prototype.drawElements = function () {
+          this.enable(-1) // INVALID_ENUM without a JS exception or context loss
+        }
       if (mode === 'webgl') HTMLCanvasElement.prototype.getContext = () => null
     })
     await p.goto('http://127.0.0.1:3000/')
@@ -47,6 +51,7 @@ async function run(engine) {
       ['stall', '通信'],
       ['corrupt', '破損'],
       ['webgl', '3D'],
+      ['draw', '3D'],
     ]) {
       if (mode === 'corrupt')
         await p.route('**/head.bin', (route) => route.fulfill({ body: 'bad mesh' }), { times: 1 })
@@ -68,18 +73,29 @@ async function run(engine) {
       await p.waitForSelector('#play:enabled')
       assert.equal(await p.locator('#studio i').count(), 6)
     }
-    await p.tap('#play')
-    await p.mouse.move(55, 310)
-    await p.mouse.down()
-    await p.mouse.move(250, 310)
-    await p.waitForTimeout(100)
-    await p.mouse.up()
-    await p.waitForSelector('#boost')
-    await p.waitForSelector('#boost', { state: 'hidden' })
-    await p.evaluate(() => document.querySelector('canvas').dispatchEvent(new Event('webglcontextlost')))
-    await p.waitForSelector('#error')
-    await p.waitForTimeout(1200)
-    assert.equal(await p.evaluate(() => localStorage.getItem('head-spinner.best')), null)
+    for (const failure of ['lost', 'draw']) {
+      await p.tap('#play')
+      await p.mouse.move(55, 310)
+      await p.mouse.down()
+      await p.mouse.move(250, 310)
+      await p.waitForTimeout(100)
+      await p.mouse.up()
+      await p.waitForSelector('#boost')
+      await p.waitForSelector('#boost', { state: 'hidden' })
+      await p.evaluate((failure) => {
+        const canvas = document.querySelector('canvas')
+        if (failure === 'lost') canvas.dispatchEvent(new Event('webglcontextlost'))
+        else
+          canvas.getContext('webgl2').drawElements = function () {
+            this.enable(-1)
+          }
+      }, failure)
+      await p.waitForSelector('#error')
+      await p.waitForTimeout(1200)
+      assert.equal(await p.evaluate(() => localStorage.getItem('head-spinner.best')), null)
+      await p.tap('#error button')
+      await p.waitForSelector('#play:enabled')
+    }
     console.log(engine, 'boot PASS')
   } finally {
     await b.close()

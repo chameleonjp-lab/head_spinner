@@ -54,7 +54,7 @@ function show(id) {
   }
   paint()
 }
-function paint() {
+function paint(finalFrame = false) {
   if (screen === 'result' || paused || !draw) return
   if (screen === 'game') {
     const score = String(round?.score ?? 0)
@@ -80,7 +80,7 @@ function paint() {
   }
   if (!round) drag += (targetDrag - drag) * 0.55
   try {
-    draw(round, round ? clock : now(), drag, screen === 'home')
+    draw(round, round ? clock : now(), drag, screen === 'home', finalFrame)
     if (round?.mark && !round.end && visibleAt === Infinity) {
       visibleAt = performance.now()
       sound('tilt')
@@ -141,9 +141,10 @@ function frame() {
   if (!paused && screen !== 'result' && !document.hidden) {
     if (round || now() - lastFrame > 0.034) {
       advance()
-      paint()
+      const finalFrame = !!round?.end && clock - round.end.at > 1.07
+      paint(finalFrame)
       // Commit only once, after the last successful landing frame.
-      if (round?.end && clock - round.end.at > 1.07 && !paused) result()
+      if (finalFrame && round && !paused) result()
       lastFrame = now()
     }
   }

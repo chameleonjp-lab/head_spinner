@@ -170,6 +170,13 @@ async function run(engine) {
         closed: !$('result').hidden,
         writes,
       })
+      launch()
+      tick(1205)
+      tick(D + 390)
+      touch(D + 390)
+      tick(D + 390)
+      tick(D + 740)
+      await finish('confirmLate')
       return rows
     })
     for (const row of rows) console.log(JSON.stringify(row))
@@ -195,6 +202,9 @@ async function run(engine) {
     assert.equal(rows[16].trace.at(-1).tones, 'start tilt bad end')
     assert(rows[17].aborted)
     assert.equal(rows[17].trace.at(-1).writes, 1)
+    assert.equal(rows[19].trace[2].word, 'bad')
+    assert.equal(rows[19].trace[2].tones, 'start tilt bad')
+    assert.equal(rows[19].trace[3].tones, 'start tilt bad end')
     assert.deepEqual(rows[18], { name: 'closed', score: 4, closed: true, writes: 1 })
   } finally {
     await browser.close()

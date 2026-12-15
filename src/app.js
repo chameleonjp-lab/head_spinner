@@ -166,6 +166,9 @@ function contact(ms, input) {
     if (performance.now() >= deadline + queueSeconds * 1000) return advance()
     // A newer event at or beyond D closes the input timeline immediately.
     if (ms >= deadline) {
+      // Start the landing from its first pose, even if most of the timeout
+      // hold has elapsed. Otherwise the end cue cuts off the bad cue.
+      landingDelay = Math.max(0, (performance.now() - deadline) / 1000)
       accepted.advance(limit)
       return advance()
     }

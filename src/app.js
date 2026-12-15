@@ -38,6 +38,11 @@ let targetDrag = 0,
   clock = 0,
   lastFrame = 0
 const fingers = new Set()
+let boostFinger, balanceFinger
+function clearFingers() {
+  fingers.clear()
+  boostFinger = balanceFinger = undefined
+}
 const now = () => performance.now() * 0.001
 // DOMHighResTimeStamp, including older Safari's epoch-based events.
 const stamp = (e) => (e.timeStamp > 1e12 ? e.timeStamp - performance.timeOrigin : e.timeStamp)
@@ -51,6 +56,7 @@ function show(id) {
   }
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id
   window.scrollTo(0, 0)
+  clearFingers()
   gesture = null
   targetDrag = drag = 0
   accepted = round = null
@@ -211,6 +217,7 @@ function contact(ms, input) {
   if (input.action === 'tap') {
     rect = layouts.findLast((layout) => layout.at <= ms)?.rect
     if (!rect) return
+    balanceFinger = input.pointerId
     input.x -= rect.left
     input.y -= rect.top
   }
@@ -224,7 +231,11 @@ function contact(ms, input) {
       boost.animate([{ filter: 'brightness(1.5)' }, { filter: 'none' }], 155)
   }
   if (accepted.judgment !== previous) sound(accepted.judgment.word)
-  if (input.action === 'tap' && !accepted.mark) layouts = []
+  if (input.action === 'tap' && !accepted.mark) {
+    layouts = []
+    // Holding a successful tap must not block a fresh tap on the next circle.
+    balanceFinger = undefined
+  }
   advance()
 }
 function result() {
@@ -253,6 +264,7 @@ function pause() {
   silence()
   pauseMusic()
   paused = true
+  clearFingers()
   gesture = null
   targetDrag = 0
   $('#paused').hidden = false
@@ -272,15 +284,9 @@ $('#resume').onclick = () => {
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && paused && !$('#resume').hidden && $('#error').hidden) $('#resume').focus()
-  if (document.hidden) {
-    fingers.clear()
-    pause()
-  }
+  if (document.hidden) pause()
 })
-window.addEventListener('pagehide', () => {
-  fingers.clear()
-  pause()
-})
+window.addEventListener('pagehide', pause)
 window.addEventListener('resize', () => {
   gesture = null
   targetDrag = 0
@@ -289,36 +295,40 @@ window.addEventListener('resize', () => {
 })
 document.addEventListener('pointerdown', (e) => {
   const ms = stamp(e)
-  if (fingers.has(e.pointerId) || ms < inputFloor) return
-  fingers.add(e.pointerId)
   if (
     screen !== 'game' ||
     paused ||
-    fingers.size !== 1 ||
-    !e.isPrimary ||
     e.button !== 0 ||
     !draw ||
-    document.hidden
+    document.hidden ||
+    ms < inputFloor ||
+    fingers.has(e.pointerId)
   )
     return
-  if (arena.contains(e.target)) {
-    if (!round) {
-      const rect = arena.getBoundingClientRect()
-      $('#guide').hidden = true
-      $('#hint').textContent = labels.swipe
-      arena.setPointerCapture(e.pointerId)
-      gesture = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        at: ms,
-        width: rect.width,
-        height: rect.height,
-      }
-    } else {
-      contact(ms, { action: 'tap', x: e.clientX, y: e.clientY })
+  fingers.add(e.pointerId)
+  if (!round) {
+    if (fingers.size !== 1 || !e.isPrimary || !arena.contains(e.target)) return
+    const rect = arena.getBoundingClientRect()
+    $('#guide').hidden = true
+    $('#hint').textContent = labels.swipe
+    arena.setPointerCapture(e.pointerId)
+    gesture = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      at: ms,
+      width: rect.width,
+      height: rect.height,
     }
-  } else if (e.target === boost && round) contact(ms, { action: 'boost' })
+    return
+  }
+  // Each control accepts its own first contact, even if it isn't the primary touch.
+  if (boost.contains(e.target) && boostFinger === undefined) {
+    boostFinger = e.pointerId
+    contact(ms, { action: 'boost' })
+  } else if (arena.contains(e.target) && balanceFinger === undefined) {
+    contact(ms, { action: 'tap', pointerId: e.pointerId, x: e.clientX, y: e.clientY })
+  }
 })
 document.addEventListener('pointermove', (e) => {
   if (gesture?.id === e.pointerId)
@@ -326,6 +336,8 @@ document.addEventListener('pointermove', (e) => {
 })
 function release(e) {
   fingers.delete(e.pointerId)
+  if (boostFinger === e.pointerId) boostFinger = undefined
+  if (balanceFinger === e.pointerId) balanceFinger = undefined
   if (gesture?.id !== e.pointerId) return
   const g = gesture
   gesture = null

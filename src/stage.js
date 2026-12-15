@@ -24,12 +24,44 @@ void main(){
    +vec3(.32,.46,.52)*rim+.12*pow(max(0.,dot(normalize(light+vec3(0,0,1)),n)),15.);
  result=vec4(rgb*mix(.54,1.,smoothstep(0.,8.,P.y)),1.);
 }`
+async function loadModel() {
+  const controller = new AbortController()
+  let timer
+  const request = async () => {
+    const response = await fetch(new URL('../assets/head.bin', import.meta.url), {
+      signal: controller.signal,
+      cache: 'no-cache',
+    })
+    if (!response.ok) throw Error(String(response.status))
+    return response.arrayBuffer()
+  }
+  let bytes
+  try {
+    // Cover both response headers and a stalled body. Late bytes can
+    // never get past this race, even on a browser ignoring abort().
+    bytes = await Promise.race([
+      request(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort()
+          reject(Error('timeout'))
+        }, 8000)
+      }),
+    ])
+  } catch (cause) {
+    throw Error('network', { cause })
+  } finally {
+    clearTimeout(timer)
+  }
+  // FNV-1a of the shipped head.bin, including positions and colors.
+  const hash = new Uint8Array(bytes).reduce((a, b) => Math.imul(a ^ b, 16777619), 2166136261)
+  if (hash >>> 0 !== 424038383) throw Error('corrupt')
+  return dancer(bytes)
+}
 export async function stage(canvas) {
-  const res = await fetch(new URL('../assets/head.bin', import.meta.url))
-  if (!res.ok) throw Error(res.status)
-  const model = dancer(await res.arrayBuffer())
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, preserveDrawingBuffer: false })
   if (!gl) throw Error('WebGL2')
+  const model = await loadModel()
   const program = gl.createProgram()
   for (const [type, source] of [
     [gl.VERTEX_SHADER, vertex],
@@ -61,11 +93,11 @@ export async function stage(canvas) {
   })
   let initialized = false,
     parity = 0
-  return (round, time, drag, home) => {
+  return (round, time, drag, home, finalFrame = false) => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight,
       dpr = Math.min(2, devicePixelRatio)
-    if (!w || !h) return
+    if (gl.isContextLost() || !w || !h) throw Error('WebGL2')
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
@@ -79,7 +111,6 @@ export async function stage(canvas) {
     const { vertices, indices } = model(p)
     if (!initialized) {
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW)
-      initialized = true
     }
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW)
     gl.uniform2f(
@@ -90,6 +121,11 @@ export async function stage(canvas) {
     gl.uniform1f(base, -0.76)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0)
+    // WebGL can signal a failed draw without throwing or losing the context.
+    // Read sticky errors at the two commit points, avoiding a sync on every frame.
+    if (gl.isContextLost() || ((!initialized || finalFrame) && gl.getError() !== gl.NO_ERROR))
+      throw Error('WebGL2')
+    initialized = true
     const parts = [p.root, p.waist, ...p.limbs.flatMap((l) => [l.wrist, l.ankle])]
     parts.forEach(([x, y, z], i) => {
       const width = (i === 1 ? 130 : 36 + y * 0.58) * pixels

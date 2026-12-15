@@ -5,7 +5,11 @@ const skin = 0xad684c,
   ink = 0x202532,
   denim = 0x3f516d,
   red = 0xf44117
-const at = (origin, x, y, z, a, b, c) => add(add(add(origin, x, a), y, b), z, c)
+const at = (origin, x, y, z, a, b, c) => [
+  origin[0] + x[0] * a + y[0] * b + z[0] * c,
+  origin[1] + x[1] * a + y[1] * b + z[1] * c,
+  origin[2] + x[2] * a + y[2] * b + z[2] * c,
+]
 const tint = (c, f) => [16, 8, 0].map((n) => (((c >> n) & 255) * f) / 255)
 
 // A ring follows a bone, blending adjacent frames across each joint.
@@ -21,6 +25,9 @@ export function dancer(buffer) {
   if (faces.some((i) => i >= count)) throw Error('Invalid head mesh index')
   const data = new Float32Array(40000 * 9),
     indices = new Uint16Array(230000)
+  // Invariant cross-sections, indexed by the same topology as the GPU buffer.
+  const local = new Float32Array(40000 * 3)
+  const ranges = {}
   let v = 0,
     n = 0,
     building = true
@@ -30,6 +37,15 @@ export function dancer(buffer) {
     data[i + 1] = p[1]
     data[i + 2] = p[2]
     if (building) data.set(color, i + 6)
+  }
+  function rigid(o, x, y, z, a, b, c, color) {
+    const k = v * 3
+    if (building) {
+      local[k] = a
+      local[k + 1] = b
+      local[k + 2] = c
+    }
+    vertex(at(o, x, y, z, local[k], local[k + 1], local[k + 2]), color)
   }
   function tri(a, b, c) {
     if (building) {
@@ -54,19 +70,24 @@ export function dancer(buffer) {
   }
   function oval(o, x, y, z, a, b, c, color, num = 12) {
     surface(9, num, (i, h) => {
+      if (!building) return rigid(o, x, y, z)
       const l = ((i - 4) * PI) / 8
-      vertex(
-        at(o, x, y, z, a * cos(h) * cos(l), b * sin(l), c * sin(h) * cos(l)),
-        building && tint(color, 1),
-      )
+      rigid(o, x, y, z, a * cos(h) * cos(l), b * sin(l), c * sin(h) * cos(l), building && tint(color, 1))
     })
   }
   function shell(origin, { right, axis, front }, profile, color, fold = 0, num = 32) {
     surface(profile.length, num, (i, h, j) => {
+      if (!building) return rigid(origin, right, axis, front)
       const [y, a, b, c = 0] = profile[i]
       const f = 1 + fold * (0.55 * sin(5 * h + y * 0.45) + 0.45 * cos(8 * h - y * 0.85))
-      vertex(
-        at(origin, right, axis, front, cos(h) * a * f, y, sin(h) * b * f + c),
+      rigid(
+        origin,
+        right,
+        axis,
+        front,
+        cos(h) * a * f,
+        y,
+        sin(h) * b * f + c,
         building && tint(typeof color === 'function' ? color(i, j) : color, f),
       )
     })
@@ -90,6 +111,7 @@ export function dancer(buffer) {
       oval(add(eye, z, 1.21), x, y, z, 0.57, 0.6, 0.15, 0x231312)
       oval(at(eye, x, y, z, 0.2 * s, 1.45, 1.65), x, y, z, 1.93, 0.31, 0.33, 0x2e1b18)
     }
+    if (building) ranges.cap = [v * 9]
     shell(
       root,
       head,
@@ -121,11 +143,14 @@ export function dancer(buffer) {
       0,
       88,
     )
+    if (building) ranges.cap[1] = v * 9
   }
   function limb(a, b, c, guide, leg, sign) {
     const first = unit(sub(b, a)),
       second = unit(sub(c, b))
     const steps = 44
+    // Keep the seam in the bend plane even as the forearm sweeps past the face.
+    const hinge = leg ? null : scale(unit(cross(first, second)), sign)
     let origin, x, z, axis, r
     surface(steps + 1, 28, (i, h, j) => {
       const t = i / steps
@@ -136,15 +161,25 @@ export function dancer(buffer) {
           z = unit(cross(guide, axis))
           x = cross(axis, z)
         } else {
-          x = unit(cross(axis, guide))
+          x = hinge
           z = cross(x, axis)
         }
         origin = mix(add(b, sub(b, a), 2 * t - 1), add(b, sub(c, b), 2 * t - 1), joint)
         if (i < 4) origin = add(origin, first, (i - 4) * 1.95)
-        r = leg ? 11.7 - t * 4.6 : 9.7 - 4.2 * t
-        if (i < 4) r *= Math.sqrt(1 - (1 - i / 4) ** 2)
-        if (i > steps - 5) r *= leg ? 0.71 : 0.68
-        if (i === steps) r *= 0.52
+        if (building) {
+          // Deltoid, relaxed upper sleeve, elbow crease, forearm and ribbed cuff.
+          const widths = [8.2, 9.6, 8.7, 8.0, 7.5, 6.45, 6.9, 6.35, 5.8, 5.3, 4.4, 3.35]
+          const k = Math.min(10, Math.floor(i / 4))
+          r = leg ? 11.7 - t * 4.6 : widths[k] + (widths[k + 1] - widths[k]) * (i / 4 - k)
+          if (i < 4) r *= Math.sqrt(1 - (1 - i / 4) ** 2)
+          if (i > steps - 5) r *= leg ? 0.71 : 0.85
+          if (i === steps) r *= 0.52
+        }
+      }
+      if (!building) {
+        rigid(origin, x, axis, z)
+        if (!leg) data[(v - 1) * 9 + 1] = Math.max(0.16, data[(v - 1) * 9 + 1])
+        return
       }
       const folds =
         (0.042 * sin(6 * h + 9 * t) +
@@ -155,28 +190,58 @@ export function dancer(buffer) {
       const outer = leg && (sign > 0 ? j < 4 || j > 24 : Math.abs(j - 14) < 4)
       const pocket = outer && i > 8 && i < 18
       const radius = r * (1 + folds) + (pocket ? (i === 10 ? 1.5 : 0.75) : 0)
-      const p = add(add(origin, x, radius * cos(h)), z, radius * sin(h) * (leg ? 1.08 : 1))
+      const depth = leg ? 1.08 : 0.9 + 0.09 * cos(PI * t)
+      const crease = !leg && i > 17 && i < 26 ? 0.55 * sin(2 * i + h) * sin(h) ** 2 : 0
       let color = leg ? denim : white
       if (leg && (j === 0 || j === 14)) color = 0xa5b4c1
       if (pocket) color = i === 11 ? ink : 0x334563
       if (!leg && i > 9 && i < 17) color = sign > 0 ? red : ink
       if (!leg && (i === 18 || i === 20)) color = ink
       if (i > steps - 5) color = leg ? ink : 0xe2dece
-      if (!leg && p[1] < 2) p[1] = Math.max(0.16, p[1])
-      vertex(p, building && tint(color, (1 + folds) * (i === steps - 4 ? 0.65 : 1)))
+      rigid(
+        origin,
+        x,
+        axis,
+        z,
+        radius * cos(h),
+        crease,
+        radius * sin(h) * depth,
+        tint(color, (1 + folds) * (i === steps - 4 ? 0.65 : 1)),
+      )
+      if (!leg) data[(v - 1) * 9 + 1] = Math.max(0.16, data[(v - 1) * 9 + 1])
     })
   }
   function hand({ wrist: o, fingers: z, sign: s }) {
     const x = unit(cross(up, z)),
       y = cross(z, x)
-    oval(add(o, z, 4), x, y, z, 4.55, 2.95, 6.5, skin)
+    // Wrist and thenar pad overlap the cuff. The palm and fingertips
+    // share a support plane 3 cm below the wrist when the hand is open.
+    oval(o, x, y, z, 3.2, 2.8, 3.4, skin)
+    oval(add(o, z, 4.8), x, y, z, 4.5, 3, 5.95, skin)
+    oval(at(o, x, y, z, -2.3 * s, -1.1, 4), x, y, z, 2.45, 1.9, 4.6, skin)
     for (let j = 0; j < 4; j++) {
       const k = (j - 1.5) * s
-      const finger = unit(add(z, x, k * 0.11))
-      const len = [4.6, 5, 4.7, 3.85][j]
-      oval(at(o, x, y, z, k * 2.4, -1.8, 7.6 + len), x, y, finger, 1, 1.12, len, skin, 8)
+      const len = [7.4, 8.3, 7.8, 6.25][j]
+      const base = at(o, x, y, z, k * 2.06, 0, 8.0 - Math.abs(k) * 0.45)
+      const finger = unit(add(z, x, k * 0.135))
+      const lateral = cross(y, finger)
+      surface(8, 8, (i, h) => {
+        if (!building) return rigid(base, lateral, y, finger)
+        const radius = [1.14, 1.13, 1, 1.04, 0.87, 0.9, 0.74, 0][i]
+        const height = radius * [1.55, 1.4, 1.18, 1.06, 1, 1, 1, 1][i]
+        rigid(
+          base,
+          lateral,
+          y,
+          finger,
+          cos(h) * radius,
+          height * (1 + sin(h)) - 3 + (i === 7 ? 0.6 : 0),
+          (len * i) / 7,
+          tint(skin, i === 3 ? 0.84 : 1),
+        )
+      })
     }
-    oval(at(o, x, y, z, -4.6 * s, -1.5, 6), x, y, unit(add(z, x, -s * 0.7)), 1.4, 1.45, 5, skin)
+    oval(at(o, x, y, z, -4.9 * s, -1.5, 6.3), x, y, unit(add(z, x, -s * 0.85)), 1.45, 1.5, 5.5, skin)
   }
   function shoe({ ankle: o, shin, toe }) {
     const x = unit(cross(shin, toe)),
@@ -265,11 +330,15 @@ export function dancer(buffer) {
     for (const l of p.limbs) {
       limb(l.hip, l.knee, l.ankle, p.hips.right, true, l.sign)
       limb(l.shoulder, l.elbow, l.wrist, p.chest.front, false, l.sign)
+      const start = v * 9
       hand(l)
+      const sole = v * 9
       shoe(l)
+      if (building) ranges['hand' + l.sign] = [start, sole]
+      if (building) ranges['shoe' + l.sign] = [sole, v * 9]
     }
     normals()
     building = false
-    return { vertices: data.subarray(0, v * 9), indices: indices.subarray(0, n) }
+    return { ranges, vertices: data.subarray(0, v * 9), indices: indices.subarray(0, n) }
   }
 }

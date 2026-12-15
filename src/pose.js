@@ -22,6 +22,15 @@ function axes(angle, lean) {
     front: add(scale(x, sin(angle)), [0, 0, cos(angle)]),
   }
 }
+// Fold in the dancer’s sagittal plane, whatever the final heading.
+function pitchFrame(frame, angle) {
+  const { right, axis, front } = frame
+  return {
+    right,
+    axis: add(scale(axis, cos(angle)), front, sin(angle)),
+    front: add(scale(front, cos(angle)), axis, -sin(angle)),
+  }
+}
 // Elbow pole is behind and outside the chest. Solve a fixed-length two-link arm.
 function elbow(a, b, pole) {
   const d = sub(b, a),
@@ -38,18 +47,13 @@ export function pose(r, time, drag = 0, home = false) {
   const turns = r?.turns ?? 0,
     release = smooth(turns * 12)
   const fall = r?.end ? Math.max(0, time - t) : 0
-  const brake = smooth(fall / 0.31),
-    catchHand = smooth((fall - 0.22) / 0.19)
+  const brake = smooth(fall / 0.29)
   const lower = smooth((fall - 0.41) / 0.53)
   const j = r?.judgment,
     age = t - (j?.at ?? -10)
   const recover = j && j.word !== 'bad' ? 1 - smooth(age / 0.19) : 0
   const shake = j?.word === 'NICE' ? sin(age * 31) * 1.9 * (1 - smooth(age / 0.32)) : 0
-  let tilt = r?.lean || 0
-  if (r?.mark) {
-    tilt *= smooth((t - r.mark.at) / 0.07)
-    if (j?.word === 'bad' && r.mark.misses) tilt = j.lean + (tilt - j.lean) * smooth((age + fall) / 0.08)
-  } else if (j) tilt = j.lean * recover + shake
+  const tilt = r?.mark ? r.inclination(fall) : (j?.lean ?? 0) * recover + shake
   const side = r?.mark?.side ?? 1
   const lean = ((tilt + (18 * side - tilt) * brake) * PI) / 180
   const kick = (delay) => {
@@ -65,11 +69,9 @@ export function pose(r, time, drag = 0, home = false) {
   const twist = kick(0),
     tuck = kick(0.025)
   const pull = release * (0.67 * fast + (1 - 0.57 * fast) * tuck)
-  let yaw = (turns % 1) * tau * dir
-  // Brake in the original direction and plant both hands before shifting weight.
-  const stop = (side * PI) / 2
-  const arc = ((stop - yaw) * dir + tau * 2) % tau
-  yaw += dir * (arc < 0.38 ? arc + tau : arc) * (1 - (1 - clamp(fall / 0.31)) ** 2)
+  // Integrate a linear loss of angular speed. The palms lock only after rest.
+  const u = clamp(fall / 0.29)
+  const yaw = ((turns % 1) + speed * 0.29 * (u - (u * u) / 2)) * tau * dir
   const phase = time + (r?.phase ?? 0)
   const idle = sin(phase * 2.7) * (1 - release)
   const shoulderYaw = yaw - dir * release * (0.09 + 0.28 * twist + 0.04 * sin(t * 9)) * (1 - brake)
@@ -78,23 +80,27 @@ export function pose(r, time, drag = 0, home = false) {
     (((r?.drag ?? drag) * 0.38 + (home ? 0.34 : 0)) * (1 - release) +
       dir * release * (0.14 + 0.28 * tuck + 0.05 * sin(t * 8))) *
       (1 - brake)
-  const chest = axes(shoulderYaw, lean + (side * 1.24 - lean) * lower)
-  const hips = axes(hipYaw, lean + (side * 1.0 - lean) * lower)
-  const head = axes(yaw, lean * 0.43 + side * 0.94 * lower)
-  // Rise measured from the sole profile at full compression (toe rests at y = 0).
-  const root = [-side * (32 * lower + 49 * lower * (1 - lower)), 10 + 19.609 * lower, 0]
+  const brace = smooth((fall - 0.22) / 0.28)
+  const lateral = lean * (1 - brace)
+  const chest = pitchFrame(axes(shoulderYaw, lateral), 0.26 * brace + 0.98 * lower)
+  const hips = pitchFrame(axes(hipYaw, lateral), 0.16 * brace + 0.84 * lower)
+  const head = pitchFrame(axes(yaw, lateral * 0.43), 0.12 * brace + 0.95 * lower)
+  const heading = axes(yaw, 0)
+  const root = add([0, 10 + 19.609 * lower, 0], heading.front, -32 * lower - 49 * lower * (1 - lower))
   const shoulders = add(root, chest.axis, 22 + idle * 0.36)
   const waist = add(shoulders, hips.axis, 52)
   const limbs = []
   for (const sign of [-1, 1]) {
     const out = scale(chest.right, sign)
     const shoulder = add(shoulders, out, 18)
+    const lead = side * sign * cos(yaw)
+    const catchHand = smooth((fall - 0.17 - 0.02 * (1 - lead)) / 0.2)
     const spread = release * (1 - catchHand)
     const reach = 28 - 25 * pull + 10 * recover * smooth(age / 0.07) + (3 * Math.abs(tilt)) / 18
     const free = add(add(shoulder, out, reach), chest.front, 31 - 4 * pull)
     free[1] += 9 + 16 * pull + 4 * sign * sin(t * 7)
-    const palm = add(scale(out, 30), chest.front, 18)
-    palm[0] = sign * 30 * cos(shoulderYaw) + 18 * sin(shoulderYaw)
+    const plant = fall ? heading : axes(yaw * release, 0)
+    const palm = add(scale(plant.right, sign * 30), plant.front, 18)
     palm[1] = 3
     const wrist = mix(palm, free, spread)
     const joint = elbow(shoulder, wrist, add(out, chest.front, -0.85))
@@ -104,26 +110,28 @@ export function pose(r, time, drag = 0, home = false) {
       cos(shoulderYaw) - sign * 0.28 * sin(shoulderYaw),
     ])
     const hip = add(waist, hips.right, sign * 9)
+    // The trailing knee stays flexed while the leading leg starts its descent.
+    const drop = smooth((fall - 0.41 - (sign > 0 ? 0.035 : 0)) / 0.53)
     const open =
       Math.max(
         0.13,
-        0.74 -
-          0.68 * Math.abs(lean) -
+        0.73 -
+          0.78 * Math.abs(lean) -
           0.42 * pull -
           0.16 * fast * release +
           0.045 * sin(phase * 3 + sign),
       ) *
-        (1 - lower) +
-      0.13 * lower
+        (1 - drop) +
+      0.13 * drop
     const bend = (sign > 0 ? 1.04 : 0.24) + pull * 0.83
-    const pitch = (bend * 0.67 + 0.06 * sin(phase * 4)) * (1 - lower) + 1.86 * lower
+    const pitch = (bend * 0.67 + 0.06 * sin(phase * 4)) * (1 - drop) + 1.86 * drop
     const axis = add(scale(hips.axis, cos(open)), hips.right, sign * sin(open))
     const leg = (a) => add(scale(axis, cos(a)), hips.front, sin(a))
     const knee = add(hip, leg(pitch), 42)
-    const shinAngle = pitch - bend * (1 - lower) - 1.18 * lower - 2.2 * lower * (1 - lower)
+    const shinAngle = pitch - bend * (1 - drop) - 1.18 * drop - 2.2 * drop * (1 - drop)
     const shin = leg(shinAngle)
     const ankle = add(knee, shin, 41)
-    const toe = leg(shinAngle + PI / 2 - 0.34 * (1 - lower))
+    const toe = leg(shinAngle + PI / 2 - 0.34 * (1 - drop))
     limbs.push({ sign, shoulder, elbow: joint, wrist, fingers, hip, knee, ankle, toe, shin })
   }
   return { root, head, chest, hips, shoulders, waist, limbs, yaw, lean }

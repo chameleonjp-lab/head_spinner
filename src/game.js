@@ -58,11 +58,33 @@ export class Round {
   }
   get lean() {
     const m = this.mark
-    return m ? m.side * (18 - (14 * (m.deadline - this.time)) / m.window) : 0
+    return m ? m.side * (18 - (14 * Math.max(0, m.deadline - this.time)) / m.window) : 0
+  }
+  // Rendering may run ahead of queued pointer events. Project only from
+  // the last input and reuse the same random choice until this mark is consumed.
+  preview(to) {
+    const view = Object.assign(Object.create(Round.prototype), this, {
+      counts: { ...this.counts },
+      mark: this.mark && { ...this.mark },
+      choose: () => (this.pendingChoice ??= this.choose()),
+    })
+    view.advance(to)
+    return view
+  }
+  // Sample the in-flight correction, including an immediate second tap.
+  inclination(fall = 0) {
+    const ease = (t) => {
+      const u = Math.min(1, Math.max(0, t))
+      return u * u * (3 - 2 * u)
+    }
+    const tilt = this.lean * ease((this.time - this.mark.at) / 0.07)
+    if (!this.mark.misses) return tilt
+    const j = this.judgment
+    return j.lean + (tilt - j.lean) * ease((this.time - j.at + fall) / 0.08)
   }
   judge(word) {
     this.counts[word]++
-    this.judgment = { word, at: this.time, lean: this.lean }
+    this.judgment = { word, at: this.time, lean: this.inclination() }
   }
   finish() {
     if (!this.mark.misses) this.judge('bad')
@@ -77,7 +99,8 @@ export class Round {
       this.time = until
       if (to < boundary) break
       if (this.mark) return this.finish()
-      const [tilt, height] = this.choose()
+      const [tilt, height] = this.pendingChoice ?? this.choose()
+      this.pendingChoice = null
       const params = curve(this.speed)
       this.mark = {
         ...params,

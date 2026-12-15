@@ -20,7 +20,8 @@
             <span data-t="best">自己ベスト</span> <strong>0</strong> <span data-t="unit">回転</span>
           </div>
           <input id="name" maxlength="24" placeholder="名前（任意）" />
-          <small data-t="privacy">名前を入れると名前と記録が公開されます。空欄でも遊べます。</small>
+          <small data-t="privacy">名前と自己ベストはこの端末に保存されます。</small>
+          <span role="status" id="preparing" data-t="preparing">ダンサーを読み込み中…</span>
           <button class="primary" id="play" disabled data-t="play">遊ぶ</button>
           <nav>
             <button class="share" data-t="share">Xでシェア</button
@@ -70,7 +71,8 @@
         </nav>
       </section>
       <div id="error" hidden>
-        <button onclick="location.reload()" data-t="reload">再読み込み</button>
+        <p role="alert"></p>
+        <button onclick="this.disabled=true;location.reload()" data-t="reload">再読み込み</button>
       </div>
     </main>
     <dialog>

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/game.js && node tests/pose.js && node tests/services.js",
+    "test": "node tests/game.js && node tests/pose.js && node tests/landing.js && node tests/services.js",
     "browser": "node tests/browser.cjs"
   }
 }

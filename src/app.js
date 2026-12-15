@@ -154,7 +154,7 @@ function paint(finalFrame = false) {
   }
   if (!round) drag += (targetDrag - drag) * 0.55
   try {
-    draw(
+    const fast = draw(
       view,
       view ? (waiting ? view.time : clock - landingDelay) : now(),
       drag,
@@ -162,7 +162,7 @@ function paint(finalFrame = false) {
       finalFrame,
     )
     if (screen === 'game') {
-      effects(view)
+      effects(view, fast)
       cheer(view)
       pop(!view?.end && view?.judgment?.target, clock - shownAt)
     }

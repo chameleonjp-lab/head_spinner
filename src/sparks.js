@@ -29,7 +29,7 @@ function layer(canvas) {
 export function sparks(canvas) {
   const clear = layer(canvas)
   const fog = makeSmoke()
-  return (round) => {
+  return (round, fast) => {
     const age = round && round.time - round.milestoneAt
     const smoke = round?.spins > 300
     const burst = age >= 0 && age < (reduced.matches ? 0.2 : 0.59)
@@ -41,7 +41,7 @@ export function sparks(canvas) {
     const scale = Math.min(w, h) / 400
     g.scale(scale, scale)
     const tint = palette[venueIndex(round.spins)]
-    if (smoke) fog(g, w / scale, tint, reduced.matches ? 0 : round.time)
+    if (smoke) fog(g, w / scale, tint, reduced.matches ? 0 : round.time, fast)
     if (!burst) return
     const level = Math.floor(round.spins / 10)
     const t = reduced.matches ? 0.086 : age,
@@ -49,7 +49,7 @@ export function sparks(canvas) {
     const colors = ['#ffaf46', '#fff6c1', tint]
     const energy = 270 + Math.min(round.burstSpeed, 20) * 10 + strength * 95
     g.lineCap = 'round'
-    for (let i = 0; i < Math.min(104, 22 + level * 3); i++) {
+    for (let i = 0; i < Math.min(fast ? 52 : 104, 22 + level * 3); i++) {
       const v = seed(i * 23 + level)
       const a = i * 2.4 + level + round.direction * (1 - Math.exp(-7 * t)) * 1.3
       const d = energy * (0.42 + v) * (1 - Math.exp(-2 * t)) * 0.5
@@ -96,13 +96,13 @@ function makeSmoke() {
     }
     return image
   }
-  return (g, w, tint, t) => {
+  return (g, w, tint, t, fast) => {
     if (tint !== previous) {
       previous = tint
       sprites = [0, 1, 2].map((i) => plume(tint, i))
     }
     for (const s of [-1, 1])
-      for (let i = 0; i < 23; i++) {
+      for (let i = 0; i < (fast ? 12 : 23); i++) {
         const n = t * (0.38 + 0.18 * seed(i + 2)) + seed(i * 31 + s + 2)
         const f = n % 1,
           a = f * 8 + s * i + Math.floor(n) * 3
@@ -112,7 +112,7 @@ function makeSmoke() {
         g.save()
         g.translate(x, y)
         g.rotate(a * s * 0.68)
-        g.globalAlpha = 0.24 * Math.sin(Math.PI * f) * (1 - 0.35 * f)
+        g.globalAlpha = (fast ? 0.38 : 0.24) * Math.sin(Math.PI * f) * (1 - 0.35 * f)
         g.drawImage(sprites[i % 3], -r, -r * 0.65, r * 2, r * 1.3)
         g.restore()
       }

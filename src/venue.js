@@ -301,7 +301,7 @@ export function venue(canvas) {
     m
   return (round, t, fast) => {
     const level = venueIndex(round?.spins ?? 0)
-    const tick = level && !reduce.matches ? Math.floor(t * (fast ? 10 : 30)) : 0
+    const tick = level && !reduce.matches ? Math.floor(t * (fast ? 5 : 30)) : 0
     const scale = fast ? 0.7 : 1
     const w = Math.round(canvas.clientWidth * scale),
       h = Math.round(canvas.clientHeight * scale)

@@ -152,5 +152,6 @@ export async function stage(canvas) {
       shadow.opacity = i === 1 ? 0.31 : 1 / (1 + height * 0.17)
       shadow.transform = `translate(-50%,-50%) translate(${pixels * (x + height * 0.17)}px,${pixels * z * 0.145}px) scale(${width / 100},${(width / 100) * (1 + Math.min(0.6, height / 60))})`
     })
+    return direct
   }
 }

@@ -58,9 +58,27 @@ const playLabels = {
   th: 'บันทึกไม่ได้ ยังเล่นได้|เท่าสถิติสูงสุด|แตะกลางวงกลมเพื่อหมุนต่อ|ปัดไปด้านข้างให้ไกลขึ้น|ภาพค้าง ปัดเพื่อลองอีกครั้ง|อุปกรณ์นี้ไม่รองรับ 3D|เล่นได้โดยไม่ใส่ชื่อ สถิติอยู่ในเครื่องนี้|แตะกลางวงกลมฝั่งตรงข้าม',
 }
 fields.push('storage','tie','tip','longer','interrupted','unsupported','anonymous','target')
+const scoreLabels = {
+  ja: '点|秒|画像でシェア|画像を保存',
+  en: 'pts|s|Share image|Save image',
+  es: 'pts|s|Compartir imagen|Guardar imagen',
+  'pt-BR': 'pts|s|Compartilhar imagem|Salvar imagem',
+  'zh-Hans': '分|秒|分享图片|保存图片',
+  fr: 'pts|s|Partager l’image|Enregistrer l’image',
+  de: 'Pkt.|s|Bild teilen|Bild speichern',
+  ko: '점|초|이미지 공유|이미지 저장',
+  ru: 'очк.|с|Поделиться картинкой|Сохранить картинку',
+  it: 'pt|s|Condividi immagine|Salva immagine',
+  'zh-Hant': '分|秒|分享圖片|儲存圖片',
+  id: 'poin|d|Bagikan gambar|Simpan gambar',
+  tr: 'puan|sn|Görseli paylaş|Görseli kaydet',
+  vi: 'điểm|giây|Chia sẻ ảnh|Lưu ảnh',
+  th: 'แต้ม|วิ|แชร์รูปภาพ|บันทึกรูปภาพ',
+}
+fields.push('pts', 'seconds', 'imageShare', 'saveImage')
 export const languages = Object.fromEntries(
   Object.entries(translations).map(([id, s]) => {
-    const values = (s + '|' + statusLabels[id] + '|' + playLabels[id]).split('|')
+    const values = (s + '|' + statusLabels[id] + '|' + playLabels[id] + '|' + scoreLabels[id]).split('|')
     if (values.length !== fields.length) throw Error(id)
     return [id, Object.fromEntries(fields.map((key, i) => [key, values[i]]))]
   }),

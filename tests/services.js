@@ -8,12 +8,12 @@ assert.equal(Object.keys(languages).length, 15)
 for (const [id, labels] of Object.entries(languages)) {
   assert(Object.values(labels).every(Boolean))
   assert.equal(locale(null, [id]), id)
-  const text = shareText(labels, 17)
+  const text = shareText(labels, { score: 17, spins: 3 })
   const url = 'https://example.invalid/?a=4&b=9'
   const intent = new URL(shareUrl(text, url))
   assert.equal(intent.searchParams.get('url'), url)
   assert.equal(intent.searchParams.get('text'), text)
-  assert(text.includes('17'))
+  assert(text.includes('17 ' + labels.pts) && text.includes('3 ' + labels.unit))
   assert(!shareText(labels, null).includes('17'))
 }
 assert.equal(locale('ja', ['en']), 'ja')

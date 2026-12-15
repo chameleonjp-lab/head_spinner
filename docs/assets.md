@@ -32,3 +32,8 @@ node -e "console.log(require('fs').readFileSync('assets/head.bin').reduce((a,b)=
 ## PR #4 後の更新
 
 上着とパンツの断面、関節の曲げに追従する折り目、指の開閉、靴の形状と配色、材質ごとの反射と床の影は本作のコードで生成。操作見本と目印も CSS の図形。頭部データ、フォント、スタジオの原画に変更なし。追加の第三者素材や追加ライセンスはない。比較映像の背景と横カメラは検査専用。
+
+
+## プレイ中の音楽
+
+制作者から本作用に提供された East Side BGM、West Side BGM、Old School Hip-Hop、Block Party BGM の4曲を収録。提供元のWAVには Suno の制作情報が含まれています。曲の長さと構成を保って MP3（48 kHz、ステレオ、160 kbps）に変換しました。素材単体の二次利用に関する許諾は含みません。

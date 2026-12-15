@@ -1,4 +1,5 @@
 import { config, begin, leaders, load, save, updateBest, shareText, shareUrl } from './services.js'
+import { scoreCard } from './card.js'
 import { languages, locale } from './i18n.js'
 const $ = (selector) => document.querySelector(selector)
 const name = $('#name'),
@@ -9,9 +10,11 @@ const name = $('#name'),
 window.addEventListener('storageunavailable', () => {
   $('#storageWarning').hidden = false
 })
-let best = load('best', 0),
+let best = load('bestPoints', 0),
   attempt,
-  score,
+  result,
+  image,
+  imageUrl,
   version = 0
 export let labels
 function localize() {
@@ -27,7 +30,7 @@ function localize() {
     $('small[data-t="privacy"]').textContent = labels.anonymous
     document.querySelectorAll('.rank').forEach((el) => (el.hidden = true))
   }
-  if (score != null) renderBest()
+  if (result) renderBest()
 }
 for (const [key, l] of Object.entries(languages)) language.add(new Option(l.language, key))
 language.value = locale(load('language', ''), navigator.languages)
@@ -40,17 +43,10 @@ name.value = load('name', '')
 name.oninput = () => save('name', name.value)
 function renderBest() {
   document.querySelectorAll('.best strong').forEach((el) => (el.textContent = best))
-  if (score == null) return
-  if (score < best) $('#record').hidden = true
-  $('#delta').textContent =
-    score < best
-      ? '−' + (best - score) + ' ' + labels.unit
-      : $('#record').hidden && $('#storageWarning').hidden
-        ? labels.tie
-        : ''
+  if (result && result.score < best) $('#record').hidden = true
 }
 function refresh() {
-  best = Math.max(best, load('best', 0))
+  best = Math.max(best, load('bestPoints', 0))
   renderBest()
 }
 window.addEventListener('pageshow', refresh)
@@ -58,12 +54,12 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh()
 })
 window.addEventListener('storage', (e) => {
-  if (e.key !== 'head-spinner.best' || e.newValue === null) return
+  if (e.key !== 'head-spinner.bestPoints' || e.newValue === null) return
   const value = Number(e.newValue)
   if (Number.isSafeInteger(value) && String(value) === e.newValue) best = Math.max(best, value)
   refresh()
   // Older engines without Web Locks can receive racing writes out of order.
-  if (!navigator.locks && load('best', best) < best) save('best', best)
+  if (!navigator.locks && load('bestPoints', best) < best) save('bestPoints', best)
 })
 renderBest()
 export function started() {
@@ -72,7 +68,9 @@ export function started() {
 export function reset() {
   version++
   attempt = null
-  score = null
+  result = image = null
+  if (imageUrl) URL.revokeObjectURL(imageUrl)
+  imageUrl = null
   board.replaceChildren()
   status.replaceChildren()
 }
@@ -121,10 +119,11 @@ async function ranking(target) {
   }
 }
 export function finished(end) {
-  score = end.score
+  result = end
+  const { score } = end
   const play = version
   $('#record').hidden = true
-  $('#delta').textContent = ''
+  prepareCard(end, play)
   updateBest(score, best, (value, updated) => {
     best = Math.max(value, best)
     if (play === version) $('#record').hidden = !updated || score < best
@@ -132,6 +131,7 @@ export function finished(end) {
   })
   const current = version,
     submit = attempt(score)
+  if (!config.api) return
   if (!submit) return ranking(board)
   let busy = false
   async function send() {
@@ -160,33 +160,78 @@ for (const button of document.querySelectorAll('.rank'))
   }
 for (const button of document.querySelectorAll('.lab'))
   button.onclick = () => location.assign(config.lab)
-for (const button of document.querySelectorAll('.share'))
-  button.onclick = () => {
-    const text = shareText(labels, score)
-    if (config.gameUrl) {
-      const popup = window.open('about:blank', '_blank')
-      if (popup) {
-        popup.opener = null
-        popup.location = shareUrl(text, config.gameUrl)
-        return
-      }
-    }
-    const content = modal(),
-      field = document.createElement('textarea')
-    field.setAttribute('aria-label', labels.copy + ' · X')
-    content.append(labels.copy + ' · X')
-    field.readOnly = true
-    field.value = text + (config.gameUrl ? '\n' + config.gameUrl : '')
-    content.append(field)
-    field.focus()
-    action(content, labels.copy, async (e) => {
-      const button = e.currentTarget
-      try {
-        await navigator.clipboard.writeText(field.value)
-        button.textContent = labels.copied
-      } catch {
-        field.focus()
-        field.select()
-      }
-    })
+// Encode before the tap so iOS still has user activation when share() runs.
+const resultShare = $('#result .share')
+async function prepareCard(end, play) {
+  resultShare.disabled = true
+  try {
+    const blob = await scoreCard(end, labels, config.gameUrl)
+    if (!blob || play !== version) return
+    imageUrl = URL.createObjectURL(blob)
+    image = new File([blob], 'head-spinner-' + end.score + '.png', { type: 'image/png' })
+  } catch {
+    // Text and the game link still work if PNG encoding is unavailable.
+  } finally {
+    if (play === version) resultShare.disabled = false
   }
+}
+
+function shareOptions(text) {
+  const content = modal()
+  if (result && imageUrl) {
+    const preview = document.createElement('img')
+    preview.src = imageUrl
+    preview.alt = text
+    const save = document.createElement('a')
+    save.download = image?.name ?? 'head-spinner.png'
+    save.href = imageUrl
+    save.textContent = labels.saveImage
+    content.append(preview, save)
+  }
+  if (config.gameUrl) {
+    const x = document.createElement('a')
+    x.href = shareUrl(text, config.gameUrl)
+    x.target = '_blank'
+    x.rel = 'noopener noreferrer'
+    x.textContent = labels.share
+    content.append(x)
+  }
+  const field = document.createElement('textarea')
+  field.setAttribute('aria-label', labels.copy + ' · X')
+  field.readOnly = true
+  field.value = text + (config.gameUrl ? '\n' + config.gameUrl : '')
+  content.append(field)
+  action(content, labels.copy, async (e) => {
+    const button = e.currentTarget
+    try {
+      await navigator.clipboard.writeText(field.value)
+      button.textContent = labels.copied
+    } catch {
+      field.focus()
+      field.select()
+    }
+  })
+}
+
+$('#home .share').onclick = () => {
+  const text = shareText(labels, null)
+  const popup = config.gameUrl && window.open('about:blank', '_blank')
+  if (!popup) return shareOptions(text)
+  popup.opener = null
+  popup.location = shareUrl(text, config.gameUrl)
+}
+
+resultShare.onclick = async () => {
+  const text = shareText(labels, result)
+  const play = version
+  try {
+    if (image && navigator.share && navigator.canShare?.({ files: [image] })) {
+      const data = { files: [image], text: text + '\n' + config.gameUrl }
+      await navigator.share(navigator.canShare(data) ? data : { files: [image] })
+      return
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') return
+  }
+  if (play === version) shareOptions(text)
+}

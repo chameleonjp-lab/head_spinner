@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "units": {"time": "s", "distance": "CSS px", "speed": "turns/s", "turns": "unrounded"},
   "absoluteToleranceForComputedValues": 1e-06,
   "swipes": [
@@ -14,19 +14,19 @@
     {"width": 400, "dx": -280, "dy": 0, "duration": 0.05, "expect": {"direction": -1, "speed": 2.4}}
   ],
   "motion": [
-    {"initialSpeed": 0.6, "until": 4, "boostAt": [], "expect": {"speed": 0.6, "turns": 2.4, "score": 2}},
-    {"initialSpeed": 0.63, "until": 4, "boostAt": [], "expect": {"speed": 0.6, "turns": 2.416730236, "score": 2}},
-    {"initialSpeed": 2.4, "until": 20, "boostAt": [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5, 14.0, 14.5, 15.0, 15.5, 16.0, 16.5, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5], "expect": {"speed": 2.991957495, "turns": 60.913235182, "score": 60}},
-    {"initialSpeed": 7.2, "until": 0.04, "boostAt": [0.01, 0.02, 0.03], "expect": {"speed": 8.085928267, "turns": 0.305882472, "score": 0}}
+    {"initialSpeed": 0.6, "until": 4, "boostAt": [], "expect": {"speed": 0.6, "turns": 2.4, "score": 224}},
+    {"initialSpeed": 0.63, "until": 4, "boostAt": [], "expect": {"speed": 0.6, "turns": 2.416730236, "score": 224}},
+    {"initialSpeed": 2.4, "until": 20, "boostAt": [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5, 14.0, 14.5, 15.0, 15.5, 16.0, 16.5, 17.0, 17.5, 18.0, 18.5, 19.0, 19.5], "expect": {"speed": 2.991957495, "turns": 60.913235182, "score": 9676}},
+    {"initialSpeed": 7.2, "until": 0.04, "boostAt": [0.01, 0.02, 0.03], "expect": {"speed": 8.773849941, "turns": 0.316283034, "score": 0}}
   ],
   "curve": [
-    {"speed": 0.6, "expect": {"greatGap": 0.65, "niceGap": 0.4875, "window": 1.1, "innerRadius": 33.0, "outerRadius": 52.0}},
-    {"speed": 1.2, "expect": {"greatGap": 1.225, "niceGap": 0.91875, "window": 1.025, "innerRadius": 31.5, "outerRadius": 50.0}},
-    {"speed": 1.8, "expect": {"greatGap": 1.8, "niceGap": 1.35, "window": 0.95, "innerRadius": 30.0, "outerRadius": 48.0}},
-    {"speed": 2.7, "expect": {"greatGap": 1.525, "niceGap": 1.14375, "window": 0.775, "innerRadius": 27.0, "outerRadius": 44.0}},
-    {"speed": 3.6, "expect": {"greatGap": 1.25, "niceGap": 0.9375, "window": 0.6, "innerRadius": 24, "outerRadius": 40}},
-    {"speed": 7.2, "expect": {"greatGap": 1.0, "niceGap": 0.75, "window": 0.5, "innerRadius": 24, "outerRadius": 40}},
-    {"speed": 14.4, "expect": {"greatGap": 0.875, "niceGap": 0.65625, "window": 0.45, "innerRadius": 24, "outerRadius": 40}}
+    {"speed": 0.6, "expect": {"greatGap": 2.36, "niceGap": 1.77, "window": 1.1, "innerRadius": 33.0, "outerRadius": 52.0}},
+    {"speed": 1.2, "expect": {"greatGap": 1.814545455, "niceGap": 1.360909091, "window": 1.025, "innerRadius": 31.5, "outerRadius": 50.0}},
+    {"speed": 1.8, "expect": {"greatGap": 1.502857143, "niceGap": 1.127142857, "window": 0.95, "innerRadius": 30.0, "outerRadius": 48.0}},
+    {"speed": 2.7, "expect": {"greatGap": 1.224864865, "niceGap": 0.918648649, "window": 0.775, "innerRadius": 27.0, "outerRadius": 44.0}},
+    {"speed": 3.6, "expect": {"greatGap": 1.055652174, "niceGap": 0.79173913, "window": 0.6, "innerRadius": 24, "outerRadius": 40}},
+    {"speed": 7.2, "expect": {"greatGap": 0.750243902, "niceGap": 0.562682927, "window": 0.5, "innerRadius": 24, "outerRadius": 40}},
+    {"speed": 14.4, "expect": {"greatGap": 0.567792208, "niceGap": 0.425844156, "window": 0.45, "innerRadius": 24, "outerRadius": 40}}
   ],
   "radius": [
     {"speed": 1.8, "distance": 30, "expect": "great"},
@@ -97,14 +97,15 @@
         "remainingAfterMiss": 0.280689684
       },
       "second": {
-        "at": 3.298505047,
+        "at": 2.987975006,
         "x": 304,
         "y": 165,
-        "window": 0.976709707
+        "window": 0.969628061
       },
-      "endAt": 4.275214754,
-      "turns": 7.253249518,
-      "score": 7,
+      "endAt": 3.957603068,
+      "turns": 6.791324156,
+      "score": 1025,
+      "spins": 6,
       "great": 1,
       "NICE": 0,
       "bad": 2

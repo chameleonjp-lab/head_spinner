@@ -32,6 +32,7 @@ async function run(engine) {
   await p.addInitScript(() => {
     // Simulate a blocked popup without sending any requests to X.
     window.open = () => null
+    Object.defineProperty(navigator, 'canShare', { value: () => false })
     window.ms = 0
     Object.defineProperty(performance, 'now', { value: () => ms })
     for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
@@ -283,7 +284,7 @@ async function run(engine) {
     }
     await ev(1200)
     assert(await shown('#result'))
-    assert.equal(await p.locator('canvas').count(), 1)
+    assert.equal(await p.locator('canvas').count(), 2)
     if (i === 0) {
       await press('#status button')
       assert(

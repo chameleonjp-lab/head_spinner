@@ -1,0 +1,139 @@
+const assert = require('node:assert/strict')
+const pw = require('playwright')
+const base = 'http://127.0.0.1:3000/'
+async function test(engine) {
+  const b = await pw[engine].launch(
+    engine === 'webkit' && process.env.WK ? { executablePath: process.env.WK } : {},
+  )
+  try {
+    const page = await b.newPage({
+      viewport: { width: 402, height: 874 },
+      isMobile: true,
+      hasTouch: true,
+    })
+    page.on('pageerror', console.error)
+    await page.addInitScript(() => {
+      window.ms = 9000
+      Object.defineProperty(performance, 'now', { value: () => ms })
+      window.tones = []
+      window.records = 0
+      Element.prototype.setPointerCapture = () => {}
+    })
+    await page.route('**/src/app.js', async (route) => {
+      const source = await (await route.fetch()).text()
+      await route.fulfill({
+        contentType: 'text/javascript',
+        body:
+          source.replace('finished(round.end)', 'window.records++; finished(round.end)') +
+          '\nwindow.inspect=()=>round',
+      })
+    })
+    await page.route('**/src/audio.js', async (route) => {
+      const source = await (await route.fetch()).text()
+      await route.fulfill({
+        contentType: 'text/javascript',
+        body: source.replace(
+          'function sound(event) {',
+          'function sound(event) { window.tones.push(event)',
+        ),
+      })
+    })
+    await page.goto(base)
+    await page.waitForSelector('#play:enabled')
+    const rows = await page.evaluate(async () => {
+      const { Round } = await import('./src/game.js')
+      const r = new Round({ speed: 2.4, direction: 1 })
+      r.advance(1.2)
+      const deadline = 1000 * r.mark.deadline
+      const tick = (at) =>
+        new Promise((done) => {
+          window.ms = at
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        })
+      const el = (id) => document.getElementById(id)
+      const fire = (type, time, x, y, id = 'arena') => {
+        const e = new PointerEvent('pointer' + type, {
+          pointerId: 1,
+          isPrimary: true,
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+        })
+        Object.defineProperty(e, 'timeStamp', { value: time })
+        el(id).dispatchEvent(e)
+      }
+      const rows = []
+      for (const scenario of [
+        'immediate',
+        'input',
+        'frame',
+        'exact',
+        'late',
+        'miss',
+        'early',
+        'boost',
+        'cancel',
+      ]) {
+        const start = ms + 200
+        el(rows.length ? 'again' : 'play').click()
+        if (scenario === 'cancel') {
+          fire('down', ms, 40, 340)
+          fire('cancel', ms + 10, 300, 340)
+          fire('up', ms + 20, 300, 340)
+          if (inspect()) throw Error('cancelled swipe')
+        }
+        fire('down', start - 80, 40, 340)
+        window.ms = start + (scenario === 'cancel' ? 70 : 0)
+        fire('up', start, 300, 340)
+        const origin = inspect().phase
+        await tick(start + (scenario === 'miss' ? 1205 : 1300))
+        const box = el('mark').getBoundingClientRect()
+        const x = box.x + box.width / 2,
+          y = box.y + box.height / 2
+        let at = start + deadline - 30
+        if (scenario === 'exact') at = start + deadline
+        if (scenario === 'late') at = start + deadline + 0.01
+        if (['early', 'cancel'].includes(scenario)) at = start + 1250
+        if (scenario === 'miss') at = start + 1210
+        window.ms = Math.max(ms, at + (scenario === 'immediate' ? 0 : 70))
+        if (['frame', 'exact', 'late', 'boost'].includes(scenario)) await tick(ms)
+        const id = scenario === 'boost' ? 'boost' : 'arena'
+        fire('down', at, scenario === 'miss' ? 201 : x, y, id)
+        fire('up', ms, x, y, id)
+        await tick(scenario === 'miss' ? start + deadline / 2 + 610 : ms)
+        const state = inspect()
+        const row = {
+          scenario,
+          origin: origin * 1000 - start,
+          word: el('judge').textContent,
+          end: !!state.end,
+          bad: state.counts.bad,
+          boosts: state.boosts.length,
+          premature: records - rows.length,
+        }
+        await tick(start + 5500)
+        await tick(start + 6800)
+        rows.push({ ...row, records, tones: tones.splice(0).join(' ') })
+      }
+      return rows
+    })
+    console.table(rows)
+    for (const [i, row] of rows.entries()) {
+      assert(Math.abs(row.origin) < 1e-7)
+      assert.equal(row.premature, 0)
+      assert.equal(row.records, i + 1)
+      if (['early', 'cancel'].includes(row.scenario))
+        assert(!row.end && !row.bad && row.word !== 'great')
+      else if (row.scenario === 'boost') assert.equal(row.boosts, 1)
+      else if (['exact', 'late', 'miss'].includes(row.scenario)) {
+        assert.equal(row.word, 'bad')
+        assert(row.end && row.bad === 1)
+        assert.equal(row.tones.split(' ').filter((t) => t === 'bad').length, 1)
+        assert.equal(row.tones.split(' ').filter((t) => t === 'end').length, 1)
+      } else assert(!row.end && row.word === 'great')
+    }
+  } finally {
+    await b.close()
+  }
+}
+test(process.argv[2] || 'chromium')

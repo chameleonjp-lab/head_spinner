@@ -1,0 +1,98 @@
+const assert = require('node:assert/strict')
+const pw = require('playwright')
+async function run(engine, base) {
+  const b = await pw[engine].launch(
+    engine === 'webkit' && process.env.WK ? { executablePath: process.env.WK } : {},
+  )
+  try {
+    const p = await b.newPage({
+      viewport: { width: 402, height: 874 },
+      isMobile: true,
+      hasTouch: true,
+      locale: 'ja',
+    })
+    p.setDefaultTimeout(6000)
+    await p.addInitScript(() => {
+      const data = (window.samples = { draw: [], input: [], frames: [], sound: [] })
+      let last
+      document.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (e.pointerType === 'touch') data.input.push(performance.now() - e.timeStamp)
+        },
+        true,
+      )
+      const play = OscillatorNode.prototype.start
+      OscillatorNode.prototype.start = function (...args) {
+        data.sound.push(this.frequency.value)
+        return play.apply(this, args)
+      }
+      const frame = (t) => {
+        if (!document.getElementById('boost')?.hidden) {
+          if (last) data.frames.push(t - last)
+          last = t
+        } else last = null
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    })
+    await p.route('**/src/app.js', async (route) => {
+      const source = await (await route.fetch()).text()
+      await route.fulfill({
+        contentType: 'text/javascript',
+        body: source.replace(
+          'draw = await stage(canvas)',
+          `
+      const render=await stage(canvas)
+      draw=(...args)=>{
+        const then=performance.now()
+        const result=render(...args)
+        if(args[0])samples.draw.push(performance.now()-then)
+        return result
+      }`,
+        ),
+      })
+    })
+    await p.goto(base)
+    await p.tap('#play')
+    const cdp = engine === 'chromium' ? await p.context().newCDPSession(p) : null
+    for (let i = 0; i < 3; i++) {
+      if (cdp) {
+        for (const [type, x] of [
+          ['touchStart', 60],
+          ['touchMove', 290],
+          ['touchEnd', null],
+        ]) {
+          await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y: 350 }] : [] })
+          await p.waitForTimeout(35)
+        }
+      } else {
+        await p.mouse.move(60, 350)
+        await p.mouse.down()
+        await p.mouse.move(290, 350)
+        await p.waitForTimeout(70)
+        await p.mouse.up()
+      }
+      for (let j = 0; j < 4; j++) await p.tap('#boost')
+      await p.tap('#mark')
+      await p.waitForSelector('[data-grade=great]#judge')
+      await p.tap('#again')
+      assert.equal(await p.textContent('#hud output'), '0')
+    }
+    const data = await p.evaluate(() => samples)
+    assert(data.sound.length > 10)
+    for (const [key, values] of Object.entries(data)) {
+      values.sort((a, b) => a - b)
+      console.log(
+        engine,
+        base,
+        key,
+        values.length,
+        ...[0.5, 0.95].map((f) => values[Math.floor(values.length * f)]),
+      )
+    }
+  } finally {
+    await b.close()
+  }
+}
+run(process.argv[2], 'http://127.0.0.1:3000/' + (process.argv[3] || ''))

@@ -1,0 +1,75 @@
+name: Publish verified Head Spinner
+on:
+  workflow_run:
+    workflows: ["Verify Head Spinner"]
+    types: [completed]
+    branches: [main]
+
+# Never check out the triggering branch, consume artifacts, or run game code here.
+permissions: {}
+concurrency:
+  group: head-spinner-production
+  cancel-in-progress: false
+jobs:
+  notify:
+    if: >-
+      github.repository == 'chameleonjp-lab/head_spinner' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/verify.yml' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      REVISION: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Confirm this is still the main revision
+        id: revision
+        run: |
+          set -euo pipefail
+          [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
+          head=$(git ls-remote --exit-code https://github.com/chameleonjp-lab/head_spinner.git refs/heads/main | cut -f1)
+          if [[ "$head" == "$REVISION" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Superseded by $head"
+          fi
+      - name: Request the fixed production check on main
+        if: steps.revision.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HEAD_SPINNER_RELEASE }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Missing HEAD_SPINNER_RELEASE. The scheduled site check remains active."
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            if gh workflow run head-spinner.yml --repo chameleonjp-lab/chameleonjp-home-pages --ref main; then
+              exit 0
+            fi
+            if [[ "$attempt" != 3 ]]; then sleep 10; fi
+          done
+          echo "::error::Check the expiry and Actions permission of HEAD_SPINNER_RELEASE."
+          exit 1
+      - name: Confirm publication on chameleonjp.com
+        if: steps.revision.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 720))
+          while (( SECONDS < deadline )); do
+            if curl -fsS --max-time 12 "https://chameleonjp.com/head_spinner/release.json?verify=$REVISION-$GITHUB_RUN_ID-$SECONDS" |
+              jq -e --arg sha "$REVISION" '.commit == $sha and (.files | has("index.html") and has("src/app.js"))' >/dev/null; then
+              echo "Published $REVISION on https://chameleonjp.com/head_spinner/"
+              exit 0
+            fi
+            if head=$(git ls-remote --exit-code https://github.com/chameleonjp-lab/head_spinner.git refs/heads/main | cut -f1) &&
+               [[ -n "$head" && "$head" != "$REVISION" ]]; then
+              echo "Superseded by $head"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Release not confirmed. Inspect Check Head Spinner release and GitHub Pages in chameleonjp-home-pages."
+          exit 1

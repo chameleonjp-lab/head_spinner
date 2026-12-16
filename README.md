@@ -38,7 +38,11 @@
 
 公開先とXの共有先をこのアドレスに統一しています。実験場の集計やランキングは未接続です。
 
-`main` の更新時に「Verify Head Spinner」がテストします。合格した版を[新ドメインの配信処理](https://github.com/chameleonjp-lab/chameleonjp-home-pages/actions)が定期的に確認し、自動で反映します。配信したコミットは [release.json](https://chameleonjp.com/head_spinner/release.json) で確認できます。このリポジトリ単独では Pages にデプロイしません。
+`main` の更新時に「Verify Head Spinner」がテストします。合格後に「Publish verified Head Spinner」が[新ドメインの更新確認](https://github.com/chameleonjp-lab/chameleonjp-home-pages/actions/workflows/head-spinner.yml)を直接起動し、[配信記録](https://chameleonjp.com/head_spinner/release.json)に対象の版が出るまで最大約12分待ちます。新しい変更が入った場合は最新の検査に任せます。プルリクエストの検査だけでは公開されません。
+
+公開側でも対象が検査済みの main であることを確認します。差分がある場合は gh-pages を使って配信し、公開後に全ファイルを照合します。直接の通知が失敗した場合に備え、公開側でも5分間隔の定期確認を設定しています。GitHubの混雑などで遅れる場合があります。
+
+「Publish verified Head Spinner」の通知に失敗したら、ゲーム側の Actions シークレット `HEAD_SPINNER_RELEASE` の期限と権限を確認します。対象は `chameleonjp-lab/chameleonjp-home-pages` だけで、Actions の読み書きと標準の Metadata 読み取りを使用します。更新後、失敗した通知を再実行できます。鍵の値をソース、ログ、コメントに書かないでください。
 
 ## 開発検査
 

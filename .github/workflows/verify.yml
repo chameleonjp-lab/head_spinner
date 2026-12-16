@@ -10,7 +10,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -20,6 +20,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm test
+      - run: set -o pipefail; bash tests/notify.sh | sed "s/^::error::/Expected failure in simulation - /"
       - name: Check the release files
         run: |
           for module in src/*.js; do node --check "$module"; done
@@ -27,3 +28,22 @@ jobs:
           test -s assets/Anton-OFL.txt
           grep -Fq 'https://chameleonjp.com/head_spinner/' src/services.js
           ! grep -RE 'chameleonjp-lab\.github\.io' index.html style.css src
+      - name: Install browser checks
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false playwright@1.64.1
+          npx playwright install --with-deps chromium webkit
+      - name: Verify input through the browser
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          python3 -m http.server 3000 --bind 127.0.0.1 >server.log 2>&1 &
+          server=$!
+          trap 'status=$?; kill "$server" || true; if (( status )); then tail -80 server.log; fi' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3000/ >/dev/null
+          kill -0 "$server"
+          for engine in chromium webkit; do
+            for test in fair contact order; do
+              echo "Running $test ($engine)"
+              node "tests/$test.cjs" "$engine"
+            done
+          done

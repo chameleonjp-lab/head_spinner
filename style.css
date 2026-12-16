@@ -513,20 +513,37 @@ main:has(#game:not([hidden])) #storageWarning {
   box-shadow: none;
   font: bold 29px/1 system-ui;
 }
-#mark:before,
-#mark:after {
+/* Time is a separate bar. The outer white edge is the scoring boundary. */
+#mark:before, #mark:after {
   content: '';
   position: absolute;
-  inset: -10px;
-  border-radius: 50%;
+  top: -12px;
+  width: 76%;
+  height: 4px;
+  border-radius: 2px;
+  background: #08122a;
   pointer-events: none;
-  mask: radial-gradient(closest-side, transparent calc(100% - 6px), black calc(100% - 5px));
-}
-#mark:before {
-  background: repeating-conic-gradient(#08122a 0deg 26deg, #85acbc 26deg 30deg);
 }
 #mark:after {
-  background: conic-gradient(#ffb454 var(--arc), transparent 0);
+  background: #ffb454;
+  transform-origin: left;
+  transform: scaleX(var(--arc));
+}
+#mark.held div:before {
+  content: 'Ⅱ';
+  background: none;
+  box-shadow: none;
+  width: auto;
+  height: auto;
+  font: bold 23px/1 system-ui;
+}
+#boost:active { scale: 1; }
+#boost[aria-disabled=true] { opacity: .4; cursor: wait; filter: grayscale(1); }
+#contactStatus:not(:empty) {
+  margin-inline-start: 8px;
+  color: white;
+  font: bold clamp(12px, 3.5vw, 16px)/1.2 system-ui;
+  overflow-wrap: anywhere;
 }
 #mark.expired {
   background: #0b1014a6;
@@ -755,12 +772,6 @@ dialog textarea {
 #mark:is(.retry,.missed) div {
   background: radial-gradient(circle at 45% 25%, #ffb3a2, #ff3d4d 55%, #d30b28);
   box-shadow: inset 0 0 0 2px #fff0ea, 0 0 15px #ff7370;
-}
-#mark:is(.retry,.missed)::before {
-  background: repeating-conic-gradient(#560719 0deg 26deg, #ef7380 26deg 30deg);
-}
-#mark:is(.retry,.missed)::after {
-  background: conic-gradient(#ffd0cb var(--arc), transparent 0);
 }
 #mark.retry div::before { color: #41000b; }
 #mark.missed { pointer-events: none; }

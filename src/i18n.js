@@ -123,3 +123,25 @@ for (const [id, labels] of Object.entries(languages)) {
   }
   labels.pointUnit = n => point && rules.select(n) === 'one' ? point : labels.pts
 }
+
+const contactStatus = {
+  ja: '円外・指を離す|円外・もう一度|判定中…|転倒',
+  en: 'Miss · Lift finger|Miss · Tap again|Checking…|Fell',
+  es: 'Fuera · Suelta|Fuera · Repite|Revisando…|Caída',
+  'pt-BR': 'Fora · Solte|Fora · Tente de novo|Verificando…|Queda',
+  'zh-Hans': '圈外 · 松手|圈外 · 再点|判定中…|摔倒',
+  fr: 'Raté · Relâche|Raté · Réessaie|Vérification…|Chute',
+  de: 'Daneben · Loslassen|Daneben · Nochmal|Prüfung…|Sturz',
+  ko: '빗나감 · 손 떼기|빗나감 · 다시 탭|판정 중…|넘어짐',
+  ru: 'Мимо · Отпусти|Мимо · Ещё раз|Проверка…|Падение',
+  it: 'Fuori · Rilascia|Fuori · Riprova|Verifica…|Caduta',
+  'zh-Hant': '圈外 · 放手|圈外 · 再點|判定中…|跌倒',
+  id: 'Luput · Lepaskan|Luput · Ketuk lagi|Memeriksa…|Jatuh',
+  tr: 'Iska · Bırak|Iska · Tekrar dokun|Kontrol…|Düştün',
+  vi: 'Trượt · Nhấc tay|Trượt · Chạm lại|Đang xét…|Ngã',
+  th: 'พลาด · ยกนิ้ว|พลาด · แตะอีกครั้ง|กำลังตรวจ…|ล้ม',
+}
+for (const [id, labels] of Object.entries(languages)) {
+  const [lift, retap, checking, fell] = contactStatus[id].split('|')
+  Object.assign(labels, { lift, retap, checking, fell })
+}

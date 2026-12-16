@@ -65,7 +65,11 @@ async function run() {
       accepted=round=new Round({speed:2,direction:1},()=>['right','upper'])
       start=ms
       delta(1210)
-      contact(ms,{action:'tap',pointerId:1,x:0,y:0})
+      for (const type of ['pointerdown','pointerup']) {
+        const e = new PointerEvent(type,{pointerId:1,clientX:201,clientY:340,bubbles:true})
+        Object.defineProperty(e,'timeStamp',{value:ms})
+        document.elementFromPoint(201,340).dispatchEvent(e)
+      }
       frame()
     }
   `,

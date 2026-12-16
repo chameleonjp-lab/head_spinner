@@ -4,6 +4,7 @@ for (const engine of ['chromium', 'webkit'])
   for (const name of [
     'browser',
     'contact',
+    'fair',
     'order',
     'storage',
     'boot',

@@ -31,7 +31,12 @@ jobs:
           [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
           head=$(git ls-remote --exit-code https://github.com/chameleonjp-lab/head_spinner.git refs/heads/main | cut -f1)
           if [[ "$head" == "$REVISION" ]]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
+            if curl -fsS --max-time 12 "https://chameleonjp.com/head_spinner/release.json?before=$GITHUB_RUN_ID" |
+              jq -e --arg sha "$REVISION" '.commit == $sha and (.files | has("index.html") and has("src/app.js"))' >/dev/null; then
+              echo "Release already recorded for $REVISION"
+            else
+              echo "current=true" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "Superseded by $head"
           fi
@@ -46,6 +51,11 @@ jobs:
             exit 1
           fi
           for attempt in 1 2 3; do
+            head=$(git ls-remote --exit-code https://github.com/chameleonjp-lab/head_spinner.git refs/heads/main | cut -f1)
+            if [[ "$head" != "$REVISION" ]]; then
+              echo "Superseded by $head"
+              exit 0
+            fi
             if gh workflow run head-spinner.yml --repo chameleonjp-lab/chameleonjp-home-pages --ref main; then
               exit 0
             fi
@@ -61,7 +71,7 @@ jobs:
           while (( SECONDS < deadline )); do
             if curl -fsS --max-time 12 "https://chameleonjp.com/head_spinner/release.json?verify=$REVISION-$GITHUB_RUN_ID-$SECONDS" |
               jq -e --arg sha "$REVISION" '.commit == $sha and (.files | has("index.html") and has("src/app.js"))' >/dev/null; then
-              echo "Published $REVISION on https://chameleonjp.com/head_spinner/"
+              echo "Manifest confirmed for $REVISION on https://chameleonjp.com/head_spinner/"
               exit 0
             fi
             if head=$(git ls-remote --exit-code https://github.com/chameleonjp-lab/head_spinner.git refs/heads/main | cut -f1) &&

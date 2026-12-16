@@ -187,6 +187,8 @@ async function run(engine) {
           el.dispatchEvent(
             new PointerEvent(type, {
               pointerId: id,
+              clientX: el.getBoundingClientRect().left + 40,
+              clientY: el.getBoundingClientRect().top + 30,
               pointerType: 'touch',
               isPrimary: id === 71,
               bubbles: true,

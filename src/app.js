@@ -9,7 +9,15 @@ import {
   pauseMusic,
   stopMusic,
 } from './audio.js'
-import { Round, swipe, center, ROUND_SECONDS, BONUS_SECONDS, BONUS_SPINS } from './game.js'
+import {
+  Contacts,
+  Round,
+  swipe,
+  center,
+  ROUND_SECONDS,
+  BONUS_SECONDS,
+  BONUS_SPINS,
+} from './game.js'
 import { stage } from './stage.js'
 import { cheers } from './cheer.js'
 import { venueIndex, palette } from './venue.js'
@@ -38,6 +46,9 @@ let targetDrag = 0,
   round,
   accepted,
   layouts = [],
+  controls = [],
+  contacts,
+  closed,
   announced,
   shownAt,
   landingDelay,
@@ -52,7 +63,7 @@ let targetDrag = 0,
   start = 0,
   clock = 0,
   lastFrame = 0
-const fingers = new Set()
+const fingers = new Map()
 let boostFinger, balanceFinger
 function clearFingers() {
   fingers.clear()
@@ -79,6 +90,8 @@ function show(id) {
   targetDrag = drag = 0
   accepted = round = null
   layouts = []
+  controls = []
+  contacts = closed = null
   announced = null
   confirmedAt = null
   landingDelay = 0
@@ -134,6 +147,7 @@ function paint(finalFrame = false) {
     }
     bonus.hidden = !round || round.time - round.bonusAt > 1.1 || !!view.end
     boost.hidden = !view || !!view.end
+    boost.setAttribute('aria-disabled', String(waiting))
     $('#hint').hidden = !!round
     $('#goal').hidden = !!round || !!gesture
     $('#guide').hidden = !!round || !!gesture
@@ -143,7 +157,21 @@ function paint(finalFrame = false) {
     marker.classList.toggle('expired', waiting)
     const missed = view?.end?.reason === 'fall' && clock - confirmedAt < 0.2
     marker.classList.toggle('missed', missed)
-    marker.classList.toggle('retry', !waiting && !view?.end && !!view?.mark?.misses)
+    const retry = !waiting && !view?.end && !!view?.mark?.misses
+    const held = retry && balanceFinger !== undefined
+    marker.classList.toggle('retry', retry && !held)
+    marker.classList.toggle('held', held)
+    const status = waiting
+      ? labels.checking
+      : view?.end?.reason === 'fall'
+        ? labels.fell
+        : held
+          ? labels.lift
+          : retry
+            ? labels.retap
+            : ''
+    const feedback = $('#contactStatus')
+    if (feedback.textContent !== status) feedback.textContent = status
     const m = view?.mark,
       j = view?.judgment
     if (j !== announced) {
@@ -154,8 +182,9 @@ function paint(finalFrame = false) {
         judge.animate([{ scale: '.8' }, { scale: '1.1', offset: 0.34 }, { scale: '1' }], 180)
       }
     }
-    const word =
-      view?.end?.reason === 'time'
+    const word = waiting
+      ? ''
+      : view?.end?.reason === 'time'
         ? 'TIME UP'
         : j && (j.word === 'bad' || clock - shownAt < 0.4)
           ? j.word
@@ -172,7 +201,7 @@ function paint(finalFrame = false) {
     if (!marker.hidden && !missed) {
       rect = arena.getBoundingClientRect()
       const { x, y } = center(m, rect)
-      marker.style.cssText = `--tint:${palette[venueIndex(view.spins)]};left:${x}px;top:${y}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}turn`
+      marker.style.cssText = `--tint:${palette[venueIndex(view.spins)]};left:${x}px;top:${y}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}`
       marker.firstElementChild.style.width = marker.firstElementChild.style.height =
         2 * m.innerRadius + 'px'
     }
@@ -191,12 +220,22 @@ function paint(finalFrame = false) {
       cheer(view)
       pop(!view?.end && view?.judgment?.target, clock - shownAt)
     }
+    const at = performance.now()
+    // Hiding the swipe hint can move the button on compact screens.
+    if (screen === 'game' && !boost.hidden) rememberControls(at, rect)
     if (rect) {
       const last = layouts.at(-1)?.rect
-      const at = performance.now()
       if (!last) {
         if (at >= start + view.mark.deadline * 1000) return interrupt()
-        if (!accepted.mark) accepted.published = { ...view.mark }
+        // 150ms response plus 50ms (one 30Hz frame and scheduling margin).
+        // Only the first presentation can change D; never reset the round clock.
+        const m = view.mark
+        m.visible = (at - start) / 1000
+        m.deadline = Math.max(m.deadline, m.visible + 0.2)
+        if (accepted.mark) Object.assign(accepted.mark, m)
+        else accepted.published = { ...m }
+        contacts = new Contacts(accepted)
+        marker.style.setProperty('--arc', (m.deadline - m.visible) / m.window)
         sound('tilt')
       }
       if (!last || ['width', 'height', 'left', 'top'].some((k) => last[k] !== rect[k]))
@@ -218,7 +257,7 @@ function advance() {
   if (!round.end) return
   if (round.end.reason === 'fall' && !layouts.length) return interrupt()
   if (!accepted.end) {
-    if (clock < round.end.at + queueSeconds) {
+    if (performance.now() < start + round.end.at * 1000 + queueSeconds * 1000) {
       waiting = true
       return
     }
@@ -240,46 +279,71 @@ function advance() {
     endTone = true
   }
 }
+function rememberControls(at, rect = arena.getBoundingClientRect()) {
+  const pad = boost.getBoundingClientRect()
+  const last = controls.at(-1)
+  const changed = (a, b) => ['width', 'height', 'top', 'left'].some((k) => a[k] !== b[k])
+  if (!last || changed(last.rect, rect) || changed(last.pad, pad))
+    controls.push({
+      at: last ? at : inputFloor,
+      rect,
+      pad,
+      radius: parseFloat(getComputedStyle(boost).borderTopLeftRadius),
+    })
+}
+function region({ rect, pad, radius }, x, y) {
+  const inside = (r) => x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height
+  if (inside(pad)) {
+    const dx = Math.max(pad.left + radius - x, 0, x - pad.right + radius)
+    const dy = Math.max(pad.top + radius - y, 0, y - pad.bottom + radius)
+    return Math.hypot(dx, dy) <= radius ? 'boost' : 'margin'
+  }
+  if (!inside(rect)) return 'margin'
+  // Protect half a button height, capped below the lowest possible target.
+  const bottom = rect.top + Math.min(rect.height, Math.max(104, rect.height * 0.69 + 52))
+  return y < Math.max(bottom, pad.top - pad.height / 2) ? 'tap' : 'margin'
+}
 function contact(ms, input) {
-  if (ms < inputFloor || accepted.end) return
+  if (ms < inputFloor || accepted.end) return 'closed'
   const limit = round.end?.at ?? round.mark?.deadline
   const time = (ms - start) / 1000
-  if (limit !== undefined) {
-    const deadline = start + limit * 1000
-    if (performance.now() >= deadline + queueSeconds * 1000) return advance()
-    // A newer event at or beyond D closes the input timeline immediately.
-    if (ms >= deadline) {
-      // Start the landing from its first pose, even if most of the timeout
-      // hold has elapsed. Otherwise the end cue cuts off the bad cue.
-      landingDelay = Math.max(0, (performance.now() - deadline) / 1000)
-      accepted.advance(limit)
-      return advance()
-    }
+  const received = performance.now()
+  const deadline = limit === undefined ? Infinity : start + limit * 1000
+  if (received >= deadline + queueSeconds * 1000 || ms >= deadline) {
+    advance()
+    return 'expired'
   }
+  if (closed && ms >= closed.deadline && ms < closed.until) return 'pending'
   let rect
   if (input.action === 'tap') {
     rect = layouts.findLast((layout) => layout.at <= ms)?.rect
-    if (!rect) return
-    balanceFinger = input.pointerId
+    if (!rect) return 'not visible'
     input.x -= rect.left
     input.y -= rect.top
   }
-  inputFloor = ms
-  const previous = accepted.judgment
-  accepted.advance(time, input, rect)
+  contacts ??= new Contacts(accepted)
+  const next = contacts.apply(accepted, time, input, rect)
+  if (!next) return 'stale'
+  accepted = next
   if (accepted.end?.reason === 'fall' && !layouts.length) return interrupt()
-  if (input.action === 'boost' && !accepted.end) {
+  if (input.action === 'boost') {
+    boostFinger = input.pointerId
     sound('boost')
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
       boost.animate([{ filter: 'brightness(1.5)' }, { filter: 'none' }], 155)
-  }
-  if (accepted.judgment !== previous) sound(accepted.judgment.word)
-  if (input.action === 'tap' && !accepted.mark) {
-    layouts = []
-    // Holding a successful tap must not block a fresh tap on the next circle.
-    balanceFinger = undefined
+  } else {
+    sound(accepted.judgment.word)
+    if (accepted.mark) balanceFinger = input.pointerId
+    else {
+      layouts = []
+      balanceFinger = undefined
+      // Ignore contacts made while the rescued circle was already closed,
+      // including those delivered just after its successful resolution.
+      if (received >= deadline) closed = { deadline, until: received }
+    }
   }
   advance()
+  return 'accepted'
 }
 function result() {
   const { score, spins } = round.end
@@ -329,6 +393,8 @@ $('#resume').onclick = () => {
   if (landscape() || document.hidden || !$('#error').hidden) return
   inputFloor = performance.now()
   start = inputFloor - clock * 1000
+  contacts = closed = null
+  controls = []
   paused = false
   $('#paused').hidden = true
   if (accepted && !accepted.end) playMusic()
@@ -344,7 +410,10 @@ window.addEventListener('resize', () => {
   targetDrag = 0
   if (screen === 'result') return fitResult()
   if (landscape() || paused) pause()
-  else paint()
+  else {
+    advance()
+    paint()
+  }
 })
 document.addEventListener('pointerdown', (e) => {
   const ms = stamp(e)
@@ -358,7 +427,7 @@ document.addEventListener('pointerdown', (e) => {
     fingers.has(e.pointerId)
   )
     return
-  fingers.add(e.pointerId)
+  fingers.set(e.pointerId, ms)
   if (!round) {
     if (fingers.size !== 1 || !e.isPrimary || !arena.contains(e.target)) return
     const rect = arena.getBoundingClientRect()
@@ -375,19 +444,19 @@ document.addEventListener('pointerdown', (e) => {
     }
     return
   }
-  // Each control accepts its own first contact, even if it isn't the primary touch.
-  if (boost.contains(e.target) && boostFinger === undefined) {
-    boostFinger = e.pointerId
-    contact(ms, { action: 'boost' })
-  } else if (arena.contains(e.target) && balanceFinger === undefined) {
-    contact(ms, { action: 'tap', pointerId: e.pointerId, x: e.clientX, y: e.clientY })
-  }
+  const layout = controls.findLast((item) => item.at <= ms)
+  if (!layout) return
+  const action = region(layout, e.clientX, e.clientY)
+  if (action === 'margin' || (action === 'boost' ? boostFinger : balanceFinger) !== undefined)
+    return
+  contact(ms, { action, pointerId: e.pointerId, x: e.clientX, y: e.clientY })
 })
 document.addEventListener('pointermove', (e) => {
   if (gesture?.id === e.pointerId)
     targetDrag = Math.max(-1, Math.min(1, (e.clientX - gesture.x) / 100))
 })
 function release(e) {
+  if (!fingers.has(e.pointerId) || stamp(e) < fingers.get(e.pointerId)) return
   fingers.delete(e.pointerId)
   if (boostFinger === e.pointerId) boostFinger = undefined
   if (balanceFinger === e.pointerId) balanceFinger = undefined
@@ -419,6 +488,7 @@ function release(e) {
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
   document.addEventListener(event, (e) => {
     if (event === 'lostpointercapture') {
+      if (stamp(e) < fingers.get(e.pointerId)) return
       if (gesture?.id === e.pointerId) {
         gesture = null
         targetDrag = 0

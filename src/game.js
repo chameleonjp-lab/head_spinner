@@ -112,12 +112,15 @@ export class Round {
   }
   // Rendering may run ahead of queued pointer events. Project only from
   // the last input and reuse the same random choice until this mark is consumed.
-  preview(to) {
-    const view = Object.assign(Object.create(Round.prototype), this, {
+  copy() {
+    return Object.assign(Object.create(Round.prototype), this, {
       counts: { ...this.counts },
       mark: this.mark && { ...this.mark },
-      choose: () => (this.pendingChoice ??= this.choose()),
     })
+  }
+  preview(to) {
+    const view = this.copy()
+    view.choose = () => (this.pendingChoice ??= this.choose())
     view.advance(to)
     return view
   }
@@ -169,7 +172,7 @@ export class Round {
         side: tilt === 'right' ? 1 : -1,
         lower: height === 'lower',
         at: until,
-        deadline: until + params.window,
+        deadline: params.deadline ?? until + params.window,
         misses: 0,
       }
     }
@@ -191,12 +194,50 @@ export class Round {
       if (word === 'bad') {
         m.misses++
         m.deadline -= m.window / 2
-        if (m.deadline <= to) this.finish()
+        if (m.deadline - to <= 1e-12) this.finish()
       } else {
         const gaps = curve(this.speed)
         this.next = to + (word === 'great' ? gaps.greatGap : gaps.niceGap)
         this.mark = null
       }
     }
+  }
+}
+
+// A publication seals the previous choice and schedule. Within one target,
+// replay only pure scoring, never DOM, sound, animation or persistence.
+export class Contacts {
+  constructor(base) {
+    this.base = base
+    this.events = []
+  }
+  apply(current, time, input, rect) {
+    if (current.end || time < this.base.time || time < current.time - 0.45) return
+    // Same-control taps have already received feedback. Only independent
+    // controls may cross each other; a tap wins a tie with a boost.
+    if (this.events.some((e) => e.input.action === input.action && e.time > time)) return
+    const event = { time, input, rect }
+    const last = this.events.at(-1)
+    if (!last || time > last.time || (time === last.time && input.action === 'boost')) {
+      const next = current.copy()
+      next.advance(time, input, rect)
+      if (input.action === 'boost' && next.end) return
+      this.events.push(event)
+      return next
+    }
+    const events = [...this.events, event]
+    events.sort(
+      (a, b) =>
+        a.time - b.time || Number(a.input.action === 'boost') - Number(b.input.action === 'boost'),
+    )
+    const next = this.base.copy()
+    for (const e of events) {
+      if (next.end) break
+      next.advance(e.time, e.input, e.rect)
+    }
+    if (input.action === 'boost' && next.end) return
+    if (input.action === 'boost') next.judgment = current.judgment
+    this.events = events
+    return next
   }
 }

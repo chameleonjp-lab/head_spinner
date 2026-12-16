@@ -144,7 +144,7 @@ async function run(engine) {
           launch()
           if (t > 1200 || !first) tick(1205)
           window.ms = start + t + (first ? 0 : 70)
-          touch(t, 0, 0, 'boost')
+          touch(t, 201, 810, 'boost')
           if (t < 1200 && first) tick(1205)
           tick(1300)
           await finish(t + (first ? 'now' : 'late'))
@@ -181,6 +181,7 @@ async function run(engine) {
       touch(D + 390)
       tick(D + 390)
       tick(D + 740)
+      tick(D + 800)
       await finish('confirmLate')
       return rows
     })
@@ -203,13 +204,18 @@ async function run(engine) {
       assert.equal(trace[0].deadline, trace[1].deadline)
     }
     for (const i of [12, 14]) assert.equal(rows[i].trace[1].turns, rows[i + 1].trace[1].turns)
-    assert(rows[16].trace.slice(1, 6).every((x) => x.word === 'バッド！'))
+    const retry = rows[16].trace.slice(1, 6)
+    assert(retry.every((x) => x.word === (x.t < retry[0].deadline * 1000 ? 'バッド！' : '')))
     assert.equal(rows[16].trace.at(-1).tones, 'start tilt bad end')
     assert(rows[17].aborted)
     assert.equal(rows[17].trace.at(-1).writes, 1)
-    assert.equal(rows[19].trace[2].word, 'バッド！')
-    assert.equal(rows[19].trace[2].tones, 'start tilt bad')
-    assert.equal(rows[19].trace[3].tones, 'start tilt bad end')
+    // confirmLate previously closed at D+390 on a fresh contact. Preserve
+    // the queue for older events through D+450, then allow 340ms for Bad.
+    assert.equal(rows[19].trace[2].word, '')
+    assert.equal(rows[19].trace[2].tones, 'start tilt')
+    assert.equal(rows[19].trace[3].word, 'バッド！')
+    assert.equal(rows[19].trace[3].tones, 'start tilt bad')
+    assert.equal(rows[19].trace[4].tones, 'start tilt bad end')
     assert.deepEqual(rows[18], { name: 'closed', score: 562, closed: true, writes: 1 })
   } finally {
     await browser.close()

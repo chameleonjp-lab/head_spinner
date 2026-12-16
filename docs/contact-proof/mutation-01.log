@@ -1,0 +1,19 @@
+chromium 402 {"checks":{"10":1,"01":2,"02-second":6,"02":3,"03":6,"04":2,"04-next":2,"04-limit":3,"05":1,"06":6,"08":6,"06-retry":6,"07":5,"09":4,"matrix-great":72,"matrix-NICE":72,"matrix-bad":72,"locale":30,"01-band":30,"01-edge":9,"09-new":8,"08-held":3,"08-same-frame":3,"08-previous":3,"04-closed":2},"errors":["01 [[201,767],[\"start\",\"tilt\",\"bad\"]]","01-band 17"]}
+chromium 320 {"checks":{"10":1,"01":2,"02-second":6,"02":3,"03":6,"04":2,"04-next":2,"04-limit":3,"05":1,"06":6,"08":6,"06-retry":6,"07":5,"09":4,"matrix-great":72,"matrix-NICE":72,"matrix-bad":72,"locale":30,"01-band":25,"01-edge":9,"09-new":8,"08-held":3,"08-same-frame":3,"08-previous":3,"04-closed":2},"errors":["01 [[160,485],[\"start\",\"tilt\",\"bad\"]]","01-band 10"]}
+chromium 390 {"checks":{"10":1,"01":2,"02-second":6,"02":3,"03":6,"04":2,"04-next":2,"04-limit":3,"05":1,"06":6,"08":6,"06-retry":6,"07":5,"09":4,"matrix-great":72,"matrix-NICE":72,"matrix-bad":72,"locale":30,"01-band":30,"01-edge":9,"09-new":8,"08-held":3,"08-same-frame":3,"08-previous":3,"04-closed":2},"errors":["01 [[195,737],[\"start\",\"tilt\",\"bad\"]]","01-band 17"]}
+chromium 430 {"checks":{"10":1,"01":2,"02-second":6,"02":3,"03":6,"04":2,"04-next":2,"04-limit":3,"05":1,"06":6,"08":6,"06-retry":6,"07":5,"09":4,"matrix-great":72,"matrix-NICE":72,"matrix-bad":72,"locale":30,"01-band":30,"01-edge":9,"09-new":8,"08-held":3,"08-same-frame":3,"08-previous":3,"04-closed":2},"errors":["01 [[215,825],[\"start\",\"tilt\",\"bad\"]]","01-band 17"]}
+/workspace/head_spinner/.work/mutants-V6FIpT/01/fair.cjs:60
+    if (errors.length) throw Error(errors.join('\n'))
+                             ^
+
+Error: 01 [[201,767],["start","tilt","bad"]]
+01-band 17
+01 [[160,485],["start","tilt","bad"]]
+01-band 10
+01 [[195,737],["start","tilt","bad"]]
+01-band 17
+01 [[215,825],["start","tilt","bad"]]
+01-band 17
+    at run (/workspace/head_spinner/.work/mutants-V6FIpT/01/fair.cjs:60:30)
+
+Node.js v24.22.3

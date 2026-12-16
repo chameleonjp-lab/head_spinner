@@ -16,6 +16,8 @@ for (const engine of ['chromium', 'webkit'])
     'starts',
     'intake',
     'preflight',
+    'recovery',
+    'locales',
   ]) {
     console.log(engine, name)
     execFileSync(process.execPath, [`tests/${name}.cjs`, engine], { stdio: 'inherit' })

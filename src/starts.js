@@ -12,7 +12,8 @@ async function journal(operation) {
     const request = indexedDB.open('head-spinner-starts', 1)
     request.onupgradeneeded = () => request.result.createObjectStore('pending', { keyPath:'id' })
     request.onsuccess = () => resolve(request.result)
-    request.onerror = request.onblocked = () => reject(request.error)
+    request.onerror = () => reject(request.error)
+    request.onblocked = () => reject(Error('Journal blocked'))
   }).catch(error => {
     database = null
     throw error
@@ -58,7 +59,12 @@ async function intake() {
 }
 
 async function drain() {
-  if (!official || busy || !pending.size || !navigator.onLine || Date.now() < retryAt) return
+  if (!official || busy || !pending.size || !navigator.onLine) return
+  if (Date.now() < retryAt) {
+    clearTimeout(timer)
+    timer = setTimeout(drain, retryAt - Date.now())
+    return
+  }
   busy = true
   clearTimeout(timer)
   let progress = false, backlog = false
@@ -87,7 +93,9 @@ async function drain() {
       try { await journal(store => store.delete(id)) } catch {}
     }
   } catch {
-    // Transport or journal failure affects the whole queue.
+    // Transport or journal failure affects the whole queue. Recheck capability.
+    receiver = null
+    progress = false
   } finally {
     busy = false
     if (progress || !pending.size) failures = 0

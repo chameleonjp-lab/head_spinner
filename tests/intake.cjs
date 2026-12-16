@@ -84,8 +84,9 @@ async function run() {
     })
     await ctx.addInitScript(() => {
       window.ms = 1000
-      window.wall = Date.now()
-      Date.now = () => wall
+      const realNow = Date.now
+      window.wall = 0
+      Date.now = () => realNow() + wall
       Object.defineProperty(performance, 'now', { value: () => ms })
       Element.prototype.setPointerCapture = () => {}
       window.swipe = (dx) => {
@@ -113,7 +114,7 @@ async function run() {
             const db = r.result
             if (!db.objectStoreNames.contains('buckets')) return resolve([])
             const read = db.transaction('buckets').objectStore('buckets').getAll()
-            read.onsuccess = () => resolve(read.result)
+            read.onsuccess = () => { db.close(); resolve(read.result) }
           }
         })
     })

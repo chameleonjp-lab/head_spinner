@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { pose, sub } from '../src/pose.js'
+import { pose, sub, unit, dot, up, cross } from '../src/pose.js'
 import { dancer } from '../src/model.js'
 import { Round } from '../src/game.js'
 const model = dancer(readFileSync('assets/head.bin').buffer)
@@ -123,3 +123,73 @@ console.log(
   geometry.indices.length / 3,
   geometry.shadowIndices.length / 3,
 )
+
+// Screen slopes are dx/down, including the shader's depth term. The near
+// forearm slopes out. The far wrist stays almost directly below its elbow.
+const readyPose = pose(null, 0)
+for (let i = 0; i <= 600; i++) {
+  const p = pose(null, i / 60, Math.sin(i / 30))
+  for (const [k, l] of p.limbs.entries()) {
+    const [x, y, z] = sub(l.wrist, l.elbow)
+    const down = -y + 0.145 * z
+    const slope = x / down
+    assert(down > 20)
+    assert(k === 0 ? slope < -0.2 && slope > -0.36 : slope >= 0 && slope < 0.12)
+    assert.deepEqual(l.wrist, readyPose.limbs[k].wrist)
+    assert.deepEqual(l.fingers, readyPose.limbs[k].fingers)
+    assert(l.sign * l.fingers[0] > 0.85)
+    assert(Math.abs(Math.hypot(...sub(l.elbow, l.shoulder)) - 31) < 1e-6)
+    assert(Math.abs(Math.hypot(x, y, z) - 27) < 1e-6)
+  }
+}
+
+// Check actual mesh contact after changing poses on the same cached model.
+for (const direction of [-1, 1]) {
+  const r = new Round({ direction, speed: 6.3 })
+  r.phase = 1.8
+  r.drag = direction
+  let previous = pose(null, r.phase, direction)
+  for (let i = 0; i <= 170; i++) {
+    r.advance(i / 1000)
+    const p = pose(r, r.time)
+    for (const [k, l] of p.limbs.entries()) {
+      const step = Math.hypot(...sub(l.wrist, previous.limbs[k].wrist))
+      // A 51 cm arm radius at 6.3 turns/s travels about 2 cm/ms.
+      // Allow the lift, but catch a brief angular overshoot just after release.
+      assert(i ? step < 2.3 : step === 0, 'wrist jump on lift')
+    }
+    previous = p
+    if (i % 5) continue
+    const { vertices, ranges } = model(p)
+    for (const l of p.limbs) {
+      const [a, b] = ranges['hand' + l.sign]
+      function low(start, count) {
+        let y = Infinity
+        for (let j = start; j < start + count; j += 9) y = Math.min(y, vertices[j + 1])
+        return y
+      }
+      assert(low(a, b - a) >= 0)
+      // Three palm ovals, four 8x8 finger meshes and a thumb oval.
+      const oval = 9 * 12 * 9
+      const digit = 8 * 8 * 9
+      // Test in the moving hand frame: the thumb must stay on the
+      // anatomical side throughout release, even when spinning away.
+      const thumb = vertices.subarray(b - oval, b - oval + 3)
+      const across = unit(cross(up, l.fingers))
+      assert(dot(sub(thumb, l.wrist), across) * l.sign > 4, 'thumb crossed palm')
+      if (i) continue
+      assert(low(a + oval, oval) > 0.2)
+      for (let j = 0; j < 4; j++) {
+        const base = a + 3 * oval + j * digit
+        assert(low(base + digit / 2, digit / 2) < 1e-5)
+        assert((vertices[base + digit - 9] - l.wrist[0]) * l.sign > 8)
+      }
+      // With the back of the hand up, the thumb rests behind the
+      // wrist and the little finger fans toward the camera.
+      assert(low(b - oval, oval) < 1e-5)
+      assert(vertices[b - oval + 2] < l.wrist[2])
+      assert(vertices[b - oval - 9 + 2] > l.wrist[2])
+    }
+  }
+}
+console.log('Ready forearms, support and both lifts OK')

@@ -368,20 +368,20 @@ export function dancer(buffer) {
       )
     })
   }
-  function hand({ wrist: o, fingers: z, sign: s }) {
+  function hand({ wrist: o, fingers: z, sign: s, support = 0 }) {
+    const start = v * 9
     const x = unit(cross(up, z)),
       y = cross(z, x)
-    // Wrist and thenar pad overlap the cuff. The palm and fingertips
-    // share a support plane 3 cm below the wrist when the hand is open.
+    // The thumb stays on the same side of the forearm throughout lift.
     oval(o, x, y, z, 2.98, 2.7, 3.5, skin)
     oval(at(o, x, y, z, 0, -0.24, 4.9), x, y, z, 4.55, 2.76, 5.95, skin)
-    oval(at(o, x, y, z, 2.3 * s, -1.1, 4), x, y, z, 2.45, 1.9, 4.6, skin)
+    oval(at(o, x, y, z, 2.3 * s, -1.1, 4 - 2 * support), x, y, z, 2.45, 1.9, 4.6, skin)
+    const load = 1 - smooth((o[1] - 3 - 3 * support) / 12)
     for (let j = 0; j < 4; j++) {
       const k = (1.5 - j) * s
       const len = [7.6, 8.4, 7.7, 6.1][j]
       const base = at(o, x, y, z, k * 2.06, 0, 8.0 - Math.abs(k) * 0.45)
-      const load = 1 - smooth((o[1] - 3) / 12)
-      const finger = unit(add(z, x, k * (0.055 + 0.13 * load)))
+      const finger = unit(add(z, x, k * (0.055 + 0.13 * load + 0.23 * support)))
       const lateral = cross(y, finger)
       surface(8, 8, (i, h) => {
         // Uncurl from the knuckles as the heel of the hand takes weight.
@@ -402,16 +402,35 @@ export function dancer(buffer) {
         )
       })
     }
+    const thumbStart = v * 9
+    const open = Math.atan(0.85)
+    const angle = open + (0.75 * PI - open) * support
+    const thumb = support
+      ? add(scale(z, cos(angle)), x, s * sin(angle))
+      : unit(add(z, x, s * 0.85))
+    // The lowest ring of the tilted thumb is one step below the equator.
+    const slope = (3 - 1.5 * sin(PI / 8)) / (5.5 * cos(PI / 8))
     oval(
-      at(o, x, y, z, 4.9 * s, -1.5, 6.3),
-      x,
+      at(o, x, y, z, s * (4.9 + 1.2 * support), -1.5 - 1.5 * support, 6.3 - 9 * support),
+      mix(x, cross(y, thumb), support),
       y,
-      unit(add(z, x, s * 0.85)),
+      add(thumb, y, -slope * support),
       1.45,
       1.5,
       5.5,
       skin,
     )
+    if (support) {
+      // Arch the palm between the raised wrist and the pads. The thumb
+      // already slopes to the floor. Discard sub-ulp contact errors.
+      for (let i = start; i < v * 9; i += 9) {
+        if (i < thumbStart) {
+          const d = Math.hypot(data[i] - o[0], data[i + 2] - o[2])
+          data[i + 1] -= 3 * support * smooth((d - 2) / 8)
+        }
+        data[i + 1] = Math.max(0, data[i + 1])
+      }
+    }
   }
   function shoe({ ankle: o, shin, toe }) {
     const x = unit(cross(shin, toe)),

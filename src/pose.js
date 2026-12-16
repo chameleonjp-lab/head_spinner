@@ -155,13 +155,17 @@ export function pose(r, time, drag = 0, home = false) {
     let pole = add(out, chest.front, -0.85 - 0.68 * ready)
     let palm
     if (support) {
-      const start = axes(yaw * release, 0)
+      // Start at rest and approach the spin rate without overshooting it.
+      // Only the lag uses unwrapped turns so crossing a full turn is smooth.
+      const lag = 0.22
+      const handYaw = yaw - dir * lag * Math.tanh((turns * tau) / lag)
+      const start = axes(handYaw, 0)
       palm = add(scale(start.right, sign < 0 ? -51 : 48), start.front, 5)
       palm[1] = 6
       const bend = add(scale(start.right, sign < 0 ? -0.45 : 0.7), start.front, -1)
       bend[1] = 0.7
       pole = mix(pole, bend, support)
-      const angle = yaw * release + sign * 1.34
+      const angle = handYaw + sign * 1.34
       fingers = unit(mix(fingers, [sin(angle), 0, cos(angle)], support))
     } else {
       // When turning away from the fall, reach beside the ribs and back.

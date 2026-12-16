@@ -154,7 +154,9 @@ for (const direction of [-1, 1]) {
     const p = pose(r, r.time)
     for (const [k, l] of p.limbs.entries()) {
       const step = Math.hypot(...sub(l.wrist, previous.limbs[k].wrist))
-      assert(i ? step < 3.6 : step === 0, 'wrist jump on lift')
+      // A 51 cm arm radius at 6.3 turns/s travels about 2 cm/ms.
+      // Allow the lift, but catch a brief angular overshoot just after release.
+      assert(i ? step < 2.3 : step === 0, 'wrist jump on lift')
     }
     previous = p
     if (i % 5) continue
@@ -166,7 +168,7 @@ for (const direction of [-1, 1]) {
         for (let j = start; j < start + count; j += 9) y = Math.min(y, vertices[j + 1])
         return y
       }
-      assert(low(a, b - a) >= -1e-5)
+      assert(low(a, b - a) >= 0)
       if (i) continue
       // Three palm ovals, four 8x8 finger meshes and a thumb oval.
       const oval = 9 * 12 * 9
@@ -177,7 +179,11 @@ for (const direction of [-1, 1]) {
         assert(low(base + digit / 2, digit / 2) < 1e-5)
         assert((vertices[base + digit - 9] - l.wrist[0]) * l.sign > 8)
       }
+      // With the back of the hand up, the thumb rests behind the
+      // wrist and the little finger fans toward the camera.
       assert(low(b - oval, oval) < 1e-5)
+      assert(vertices[b - oval + 2] < l.wrist[2])
+      assert(vertices[a + 3 * oval + digit - 7] > l.wrist[2])
     }
   }
 }

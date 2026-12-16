@@ -408,14 +408,9 @@ export function dancer(buffer) {
         )
       })
     }
-    // Raise the heel, tapering the arch to zero at the distal pads.
-    if (support) {
-      for (let i = start; i < v * 9; i += 9) {
-        const d = Math.hypot(data[i] - o[0], data[i + 2] - o[2])
-        data[i + 1] -= 3 * support * smooth((d - 2) / 8)
-      }
-    }
-    const angle = -Math.atan(0.85) + 3.06 * support
+    const thumbStart = v * 9
+    const open = -Math.atan(0.85)
+    const angle = open + (0.75 * PI - open) * support
     const thumb = support
       ? add(scale(z, cos(angle)), x, s * sin(angle))
       : unit(add(z, x, -s * 0.85))
@@ -424,7 +419,10 @@ export function dancer(buffer) {
     const curl = support * (1 - support)
     oval(
       at(
-        o, x, y, z,
+        o,
+        x,
+        y,
+        z,
         s * (11 * support - 4.9),
         -1.5 - 1.5 * support - 9 * curl,
         6.3 - 9 * support + 14 * curl,
@@ -437,6 +435,17 @@ export function dancer(buffer) {
       5.5,
       skin,
     )
+    if (support) {
+      // Arch the palm between the raised wrist and the pads. The thumb
+      // already slopes to the floor. Discard sub-ulp contact errors.
+      for (let i = start; i < v * 9; i += 9) {
+        if (i < thumbStart) {
+          const d = Math.hypot(data[i] - o[0], data[i + 2] - o[2])
+          data[i + 1] -= 3 * support * smooth((d - 2) / 8)
+        }
+        data[i + 1] = Math.max(0, data[i + 1])
+      }
+    }
   }
   function shoe({ ankle: o, shin, toe }) {
     const x = unit(cross(shin, toe)),

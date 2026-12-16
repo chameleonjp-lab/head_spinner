@@ -148,7 +148,6 @@ function paint(finalFrame = false) {
     bonus.hidden = !round || round.time - round.bonusAt > 1.1 || !!view.end
     boost.hidden = !view || !!view.end
     boost.setAttribute('aria-disabled', String(waiting))
-    if (!boost.hidden) rememberControls()
     $('#hint').hidden = !!round
     $('#goal').hidden = !!round || !!gesture
     $('#guide').hidden = !!round || !!gesture
@@ -162,7 +161,7 @@ function paint(finalFrame = false) {
     const held = retry && balanceFinger !== undefined
     marker.classList.toggle('retry', retry && !held)
     marker.classList.toggle('held', held)
-    $('#contactStatus').textContent = waiting
+    const status = waiting
       ? labels.checking
       : view?.end?.reason === 'fall'
         ? labels.fell
@@ -171,6 +170,8 @@ function paint(finalFrame = false) {
           : retry
             ? labels.retap
             : ''
+    const feedback = $('#contactStatus')
+    if (feedback.textContent !== status) feedback.textContent = status
     const m = view?.mark,
       j = view?.judgment
     if (j !== announced) {
@@ -219,9 +220,11 @@ function paint(finalFrame = false) {
       cheer(view)
       pop(!view?.end && view?.judgment?.target, clock - shownAt)
     }
+    const at = performance.now()
+    // Hiding the swipe hint can move the button on compact screens.
+    if (screen === 'game' && !boost.hidden) rememberControls(at, rect)
     if (rect) {
       const last = layouts.at(-1)?.rect
-      const at = performance.now()
       if (!last) {
         if (at >= start + view.mark.deadline * 1000) return interrupt()
         // 150ms response plus 50ms (one 30Hz frame and scheduling margin).
@@ -254,7 +257,7 @@ function advance() {
   if (!round.end) return
   if (round.end.reason === 'fall' && !layouts.length) return interrupt()
   if (!accepted.end) {
-    if (clock < round.end.at + queueSeconds) {
+    if (performance.now() < start + round.end.at * 1000 + queueSeconds * 1000) {
       waiting = true
       return
     }
@@ -276,14 +279,13 @@ function advance() {
     endTone = true
   }
 }
-function rememberControls() {
-  const rect = arena.getBoundingClientRect()
+function rememberControls(at, rect = arena.getBoundingClientRect()) {
   const pad = boost.getBoundingClientRect()
   const last = controls.at(-1)
   const changed = (a, b) => ['width', 'height', 'top', 'left'].some((k) => a[k] !== b[k])
   if (!last || changed(last.rect, rect) || changed(last.pad, pad))
     controls.push({
-      at: last ? performance.now() : inputFloor,
+      at: last ? at : inputFloor,
       rect,
       pad,
       radius: parseFloat(getComputedStyle(boost).borderTopLeftRadius),
@@ -306,7 +308,7 @@ function contact(ms, input) {
   const limit = round.end?.at ?? round.mark?.deadline
   const time = (ms - start) / 1000
   const received = performance.now()
-  const deadline = start + limit * 1000
+  const deadline = limit === undefined ? Infinity : start + limit * 1000
   if (received >= deadline + queueSeconds * 1000 || ms >= deadline) {
     advance()
     return 'expired'
@@ -408,7 +410,10 @@ window.addEventListener('resize', () => {
   targetDrag = 0
   if (screen === 'result') return fitResult()
   if (landscape() || paused) pause()
-  else paint()
+  else {
+    advance()
+    paint()
+  }
 })
 document.addEventListener('pointerdown', (e) => {
   const ms = stamp(e)
@@ -483,6 +488,7 @@ function release(e) {
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
   document.addEventListener(event, (e) => {
     if (event === 'lostpointercapture') {
+      if (stamp(e) < fingers.get(e.pointerId)) return
       if (gesture?.id === e.pointerId) {
         gesture = null
         targetDrag = 0

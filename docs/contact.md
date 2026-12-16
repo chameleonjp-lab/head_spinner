@@ -39,3 +39,34 @@ e963681ba9e2bfb029d2030011b49356afcebdc3696a363bd7680eff92cdff58  style.css
 fac89a45bc5ab9f34da848f35ab9cfa6531b2b154884e3018a292fa049f1d0be  style.css
 880326ace74041f7e3013bc1de8ae09672f38244490450407c25fbd41e75356d  src/app.js
 3f8b10b6c8c779fd32ee7382df26472111b92ac87adb2b62253581d54456490c  src/game.js
+
+## 再検査
+
+2026-12-16 23:36:15 JST に[公開側の読み取り検査](https://github.com/chameleonjp-lab/chameleonjp-home-pages/actions/runs/49821466020/job/153504710675)で新ドメインを直接取得できた。release.json は SHA-256 f5f961c6d265d7c556a936f50e7423f460e9450de8f907745d2c2d83ced4238f で commit は上表の5ff282b。4ファイルとも上表の同版と一致。誰かの端末が読んだ版を示すものではない。
+
+PR初版では320×568でスワイプ案内を隠す前に加速位置を記録してしまい、途中描画なしで100msごと10回加速すると0回、続く中心はGreatだった。描画のレイアウトが確定した時点で両領域を保存し、tests/fair.cjs ではGreatだけでなく音と指の保持も検査する。50%ちょうどの即転倒は浮動小数点の丸めを1兆分の1秒まで吸収。通常の期限そのものは延長しない。
+
+入力時刻は開始・再開時に下限を設定し、同じ円で異なる系列の接触順が逆転した場合だけ採点を再計算。前の表示確定区間や採用済み時刻から450msを超えて逆行する入力は戻さない。同一の操作系列内の順序逆転は復元しない。confirmLate の旧期待値は D+390 でBad、D+740で終了音。今回から D+390 はまだ判定中、D+740 はBadのみ、D+800 で終了音。D+450は受信対象外。
+
+README のループバックサーバーを起動し、npm test、npm run verify、bash tests/notify.sh を実行。別途 node tests/proof.cjs chromium と node tests/proof.cjs webkit で下記を再生成できる。通信はループバックのみ。テストだけでログを注入。時刻は stamp・received・start・shown がms、deadline・at・next は開始からの秒。preview は仮の集計、confirmed は採用済みの入力。実時間は402×874の中心と加速中央または上端−17を両順で試す。ChromiumはCDPのタッチ2点、WebKitはマウス保持とタッチ。Chromiumで当初マウスで開始した試験は円が出ず失敗したため、開始もブラウザタッチに統一。Safari実機は未確認。
+
+|状態|Chromium|WebKit|
+|---|---|---|
+|normal|![Chromium normal](contact-proof/chromium-normal.png)|![WebKit normal](contact-proof/webkit-normal.png)|
+|held|![Chromium held](contact-proof/chromium-held.png)|![WebKit held](contact-proof/webkit-held.png)|
+|retry|![Chromium retry](contact-proof/chromium-retry.png)|![WebKit retry](contact-proof/webkit-retry.png)|
+|pending|![Chromium pending](contact-proof/chromium-pending.png)|![WebKit pending](contact-proof/webkit-pending.png)|
+|fall|![Chromium fall](contact-proof/chromium-fall.png)|![WebKit fall](contact-proof/webkit-fall.png)|
+
+[時系列ログ](contact-proof/) の fixed は時刻固定、real は3D実時間。
+
+### iPhone 17 Pro での確認手順
+
+1. SafariのWebインスペクタで新ドメインの release.json と実際の応答4本を照合。OS・Safari・縦画面の表示バーと拡大率を記録する。
+2. 横にスワイプして、加速中央を10回連打し最後だけ保持。別の指で円の中心を押す。左右上下でGreatが各1回、余分なBadがなく、長押し中は加速が増えないかを見る。
+3. 加速直上の余白でも両順で試し、加速せずGreatになることを確認。次は舞台で外し、外した指を離すまで3本目で成功しないこと、離して期限内なら再入力できることを確認。期限後の新規接触では転倒する。
+4. 表示バー開閉、回転して縦に戻す、非表示・再開でも繰り返す。共有やランキング送信は行わない。
+
+一時コピーで個別に (01) 舞台下端までタップを許可、(02) 同時刻の並べ替えを削除、(04) 期限後に即 advance(limit) を戻した。各コピーで Chromium の fair がそれぞれ下端のBad、3.680秒の不一致、期限後の加速先行でBadを検出。失敗ログを contact-proof/mutation-*.log に保存。変更を戻したソースは提出に含めていない。
+
+直接通知は [49727683860](https://github.com/chameleonjp-lab/head_spinner/actions/runs/49727683860) で設定不足。後続の main push 通知成功なし。設定メタデータ取得は403。管理者は対象リポジトリ限定の既存設定の有無・期限・権限を確認する。定期確認は公開側 main に残る。通知済み、マニフェスト確認済み、公開物全件の照合済みは別の状態。

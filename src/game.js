@@ -216,7 +216,16 @@ export class Contacts {
     // Same-control taps have already received feedback. Only independent
     // controls may cross each other; a tap wins a tie with a boost.
     if (this.events.some((e) => e.input.action === input.action && e.time > time)) return
-    const events = [...this.events, { time, input, rect }]
+    const event = { time, input, rect }
+    const last = this.events.at(-1)
+    if (!last || time > last.time || (time === last.time && input.action === 'boost')) {
+      const next = current.copy()
+      next.advance(time, input, rect)
+      if (input.action === 'boost' && next.end) return
+      this.events.push(event)
+      return next
+    }
+    const events = [...this.events, event]
     events.sort(
       (a, b) =>
         a.time - b.time || Number(a.input.action === 'boost') - Number(b.input.action === 'boost'),

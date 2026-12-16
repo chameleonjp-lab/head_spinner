@@ -149,11 +149,17 @@ async function suite() {
         ])
         if (!delta) {
           fire(4, mid('mark'), second)
-          check('02-second', state().counts.great === (second < 3750 ? 2 : 1), [
-            second,
-            reverse,
-            rows,
-          ])
+          if (second === 3750) tick(4200)
+          const failed = second === 3750
+          check(
+            '02-second',
+            state().counts.great === (failed ? 1 : 2) &&
+              state().counts.bad === +failed &&
+              (state().end?.reason === 'fall') === failed &&
+              tones.filter((t) => t === 'great').length === (failed ? 1 : 2) &&
+              tones.filter((t) => t === 'bad').length === +failed,
+            [second, reverse, rows],
+          )
         }
       }
       check(
@@ -179,7 +185,10 @@ async function suite() {
   for (const offset of [449, 450, 451]) {
     setup()
     fire(2, M, D - 1, 'down', D + offset)
-    check('04-limit', state().counts.great === +(offset < 450), [offset, tones])
+    check('04-limit', state().counts.great === +(offset < 450) && !!state().end === offset >= 450, [
+      offset,
+      tones,
+    ])
   }
   setup('rapid', 'right', 'lower', 1630)
   fire(2, M, 1780)
@@ -224,6 +233,143 @@ async function suite() {
       el('boost').getAttribute('aria-disabled') === 'true' &&
       el('contactStatus')?.textContent === '判定中…',
     tones,
+  )
+  for (const speed of ['slow', 'fast', 'rapid'])
+    for (const side of ['left', 'right'])
+      for (const height of ['lower', 'upper'])
+        for (const word of ['great', 'NICE', 'bad'])
+          for (const delta of [-80, -1, 0, 'reverse', 1, 80]) {
+            setup(speed, side, height)
+            const dx =
+              word === 'great'
+                ? 0
+                : word === 'NICE'
+                  ? (m.outerRadius + m.innerRadius) / 2
+                  : m.outerRadius + 7
+            const at = 1360 + (delta === 'reverse' ? 0 : delta)
+            const target = [M[0] + dx, M[1]]
+            if (delta <= 0) fire(1, B, at)
+            fire(2, target, 1360)
+            if (!(delta <= 0)) fire(1, B, at)
+            tick(Math.max(1360, at) + 1)
+            const a = state()
+            check(
+              'matrix-' + word,
+              a.counts[word] === 1 &&
+                a.counts.bad === +(word === 'bad') &&
+                tones.filter((v) => v === word).length === 1 &&
+                boosts() === (speed === 'rapid' ? 11 : 1) &&
+                inspect().boostFinger === 1 &&
+                inspect().balanceFinger === (word === 'bad' ? 2 : undefined),
+              [speed, side, height, delta, word, a.counts, tones],
+            )
+          }
+  const selector = el('language')
+  for (const option of selector.options) {
+    selector.value = option.value
+    selector.dispatchEvent(new Event('change'))
+    for (const side of ['left', 'right']) {
+      setup('rapid', side)
+      fire(1, B, 1270)
+      fire(2, M, 1270)
+      tick(1300)
+      check(
+        'locale',
+        state().counts.great === 1 && !state().counts.bad && boosts() === 11,
+        option.value,
+      )
+    }
+  }
+  selector.value = 'ja'
+  selector.dispatchEvent(new Event('change'))
+  setup()
+  const pad = box('boost')
+  for (let n = 1; n <= Math.floor(pad.height / 2); n++) {
+    const pos = [B[0], pad.top - n]
+    fire(3, pos, 1210 + n)
+    fire(3, pos, 1210 + n, 'up')
+    check('01-band', !boosts() && !state().judgment, n)
+  }
+  const { top, bottom, left, right } = pad
+  for (const [x, y, expected] of [
+    [left, top, 0],
+    [right - 1, bottom - 1, 0],
+    [left, B[1], 1],
+    [right - 1, B[1], 1],
+    [B[0], top, 1],
+    [B[0], bottom - 1, 1],
+    [right, B[1], 0],
+    [B[0], bottom, 0],
+    [B[0], innerHeight - 1, 0],
+  ]) {
+    setup()
+    fire(2, [x, y], 1300)
+    check('01-edge', boosts() === expected && !state().judgment, [x, y, expected, tones])
+  }
+  for (const change of [0, 60, 120, 174])
+    for (const old of [true, false]) {
+      setup()
+      el('game').style.height = el('game').style.minHeight = innerHeight - change + 'px'
+      tick(1320)
+      const current = mid('mark')
+      fire(2, old ? M : current, 1340)
+      check(
+        '09-new',
+        state().counts.great === +(!old || Math.abs(M[1] - current[1]) <= m.innerRadius),
+        [change, old, M, current, tones],
+      )
+      el('game').style.height = el('game').style.minHeight = ''
+    }
+  for (const hz of [30, 60, 120]) {
+    setup('fast')
+    fire(1, B, 1210)
+    fire(2, [innerWidth - M[0], M[1]], 1220)
+    fire(2, M, 1221, 'lostpointercapture')
+    fire(3, M, 1222)
+    check(
+      '08-held',
+      state().counts.bad === 1 && !state().counts.great && inspect().balanceFinger === 2,
+      tones,
+    )
+    fire(2, M, 1223, 'cancel')
+    fire(2, M, 1224)
+    fire(2, M, 1222, 'up', 1225)
+    fire(2, B, 1226)
+    for (let t = 1227; t < 1400; t += 1000 / hz) tick(t)
+    check(
+      '08-same-frame',
+      state().counts.great === 1 &&
+        state().counts.bad === 1 &&
+        boosts() === 1 &&
+        inspect().boostFinger === 1,
+      tones,
+    )
+    tick(state().next * 1000 + 5)
+    fire(4, mid('mark'), state().next * 1000 + 10)
+    check(
+      '08-previous',
+      state().counts.great === 2 && tones.filter((v) => v === 'great').length === 2,
+      tones,
+    )
+  }
+  for (const t of [0, 1]) {
+    setup()
+    fire(2, M, D + t, 'down', D + 15)
+    tick(D + 451)
+    const before = records
+    fire(4, M, D - 1, 'down', D + 455)
+    tick(D + 1600)
+    tick(D + 1900)
+    check('04-closed', records === before + 1 && tones.join(' ') === 'start tilt bad end', [
+      records,
+      before,
+      tones,
+    ])
+  }
+  check(
+    'coverage',
+    checks.locale === 30 && ['great', 'NICE', 'bad'].every((k) => checks['matrix-' + k] === 72),
+    checks,
   )
   return { checks, errors }
 }

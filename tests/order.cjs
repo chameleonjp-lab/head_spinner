@@ -204,7 +204,8 @@ async function run(engine) {
       assert.equal(trace[0].deadline, trace[1].deadline)
     }
     for (const i of [12, 14]) assert.equal(rows[i].trace[1].turns, rows[i + 1].trace[1].turns)
-    assert(rows[16].trace.slice(1, 6).every((x) => x.word === (x.t < 1655.814 ? 'バッド！' : '')))
+    const retry = rows[16].trace.slice(1, 6)
+    assert(retry.every((x) => x.word === (x.t < retry[0].deadline * 1000 ? 'バッド！' : '')))
     assert.equal(rows[16].trace.at(-1).tones, 'start tilt bad end')
     assert(rows[17].aborted)
     assert.equal(rows[17].trace.at(-1).writes, 1)

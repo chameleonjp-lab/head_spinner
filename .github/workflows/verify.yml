@@ -20,6 +20,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm test
+      - run: set -o pipefail; bash tests/notify.sh | sed "s/^::error::/Expected failure in simulation - /"
       - name: Check the release files
         run: |
           for module in src/*.js; do node --check "$module"; done

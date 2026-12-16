@@ -12,6 +12,7 @@ for (const engine of ['chromium', 'webkit'])
     'round',
     'audio',
     'finale',
+    'trivia',
     'starts',
   ]) {
     console.log(engine, name)

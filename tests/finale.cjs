@@ -99,6 +99,9 @@ async function run() {
     assert(!(await p.isVisible('#mark')))
     await p.evaluate(() => delta(920))
     assert(await p.isVisible('#result'))
+    await p.waitForSelector('#result .share:enabled')
+    assert(await p.isVisible('#portrait'))
+    assert.equal(await p.textContent('#trivia'), require('../src/trivia/ja.json')[await p.textContent('#resultSpins')] ?? '')
     assert.equal(await p.evaluate(() => cues), 1)
     await p.evaluate(() => {
       window.cues = 0
@@ -132,6 +135,9 @@ async function run() {
     assert(await p.isVisible('#game'))
     await p.evaluate(() => delta(2))
     assert(await p.isVisible('#result'))
+    await p.waitForSelector('#result .share:enabled')
+    assert(await p.isVisible('#portrait'))
+    assert.equal(await p.textContent('#trivia'), require('../src/trivia/ja.json')[await p.textContent('#resultSpins')] ?? '')
     await p.evaluate(() => {
       delta(30)
       dispatchEvent(new Event('resize'))

@@ -800,16 +800,15 @@ dialog textarea {
 }
 #result {
   isolation: isolate;
-  height: 100dvh;
-  min-height: min-content;
   overflow-wrap: anywhere;
   padding-bottom: max(4dvh, env(safe-area-inset-bottom));
 }
 .resultArt {
-  flex: 1;
+  /* A definite basis keeps cqh usable, while the section can grow for large text. */
+  flex: 1 0 auto;
+  height: 94px;
   position: relative;
   container-type: size;
-  min-height: 94px;
   max-height: 380px;
   display: flex;
   align-items: end;
@@ -824,18 +823,19 @@ dialog textarea {
   pointer-events: none;
   inset: 0 auto auto 67%;
   transform: translate(-50%, var(--lift, 0%));
+  width: 85%;
   width: min(113%, 155cqh);
   height: auto;
   aspect-ratio: 1;
 }
 #portrait.inverted {
-  width: min(82%, 108cqh);
+  width: min(82%, 100cqh);
 }
-#portrait:is([data-pose="5"],[data-pose="6"],[data-pose="9"],[data-pose="11"]) {
+#portrait:is([data-pose="5"], [data-pose="6"], [data-pose="9"], [data-pose="11"]) {
   left: 59%;
   width: min(98%, 137cqh);
 }
-#portrait:is([data-pose="7"],[data-pose="10"],[data-pose="13"],[data-pose="14"],[data-pose="15"]) {
+#portrait:is([data-pose="7"], [data-pose="10"], [data-pose="13"], [data-pose="14"], [data-pose="15"]) {
   left: 55%;
   width: min(100%, 155cqh);
   --lift: -14%;
@@ -852,12 +852,14 @@ dialog textarea {
 .resultArt:has(#portrait:not([hidden]))::after {
   content: '';
   position: absolute;
-  inset: 0 -6% -80dvh;
+  inset: -140px -6% -80dvh;
+  --edge: calc(100cqh + 140px);
   z-index: -1;
   pointer-events: none;
   background:
-    linear-gradient(180deg, transparent calc(100cqh - 32px), #101b22c9 calc(100cqh + 12px), #10161bf0 calc(100cqh + 230px)),
-    radial-gradient(ellipse 58% 135px at 13% calc(100cqh - 20px), #101a22fa 15%, #101a22bb 57%, transparent);
+    linear-gradient(180deg, transparent calc(var(--edge) - 32px),
+      #101b22c9 calc(var(--edge) + 12px), #10161bf0 calc(var(--edge) + 230px)),
+    radial-gradient(ellipse 58% 135px at 13% calc(var(--edge) - 20px), #101a22fa 15%, #101a22bb 57%, transparent);
 }
 #trivia {
   font-size: 1rem;

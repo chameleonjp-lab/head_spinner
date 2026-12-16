@@ -171,7 +171,8 @@ export function finished(end) {
     bestTurns,
     (value, updated) => {
       bestTurns = Math.max(bestTurns, value)
-      if (play === version && result === end) $('#turnRecord').hidden = !updated || end.spins < bestTurns
+      if (play === version && result === end)
+        $('#turnRecord').hidden = !updated || end.spins < bestTurns
       renderBest()
     },
     'bestTurns',

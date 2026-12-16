@@ -16,7 +16,8 @@ export function fitResult() {
 
 export function spinTrivia(lines, spins) {
   if (!Number.isInteger(spins) || spins < 5 || spins > 300) return ''
-  const line = lines?.[spins]
+  if (!lines || typeof lines !== 'object' || Array.isArray(lines)) return ''
+  const line = lines[spins]
   return typeof line === 'string' && line.trim() ? line : ''
 }
 

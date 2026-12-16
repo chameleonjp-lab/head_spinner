@@ -5,7 +5,7 @@ import { fanfare, renderCue } from '../src/fanfare.js'
 import { victoryPose, finishPose } from '../src/choreography.js'
 import { pose, sub, dot, unit } from '../src/pose.js'
 import { dancer } from '../src/model.js'
-import { begin } from '../src/services.js'
+import { id } from '../src/services.js'
 const mesh = dancer(readFileSync('assets/head.bin').buffer)
 const sounds = new Set(),
   poses = new Set()
@@ -34,7 +34,7 @@ assert.equal(poses.size, 25)
 assert.equal(tier({ spins: 0 }), 1)
 assert.equal(tier({ spins: 400 }), 25)
 const counter = []
-for (const name of ['', 'Kai']) begin(name, null, (...data) => counter.push(data))
+for (let i=0; i<2; i++) counter.push([id(), Date.now()])
 assert.notEqual(counter[0][0], counter[1][0])
 for (const [id, time] of counter) {
   assert.match(id, /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/)

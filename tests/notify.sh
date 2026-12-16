@@ -10,7 +10,7 @@ awk -v dir="$temp" '/^        run: \|$/ {n++; active=1; next}
 export REVISION=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa GITHUB_RUN_ID=1
 export GITHUB_OUTPUT=$temp/out
 git() { echo "${HEAD_SHA:-$REVISION}"; }
-curl() { echo "{\"commit\":\"${LIVE:-old}\",\"files\":{\"index.html\":1,\"src/app.js\":1}}"; }
+python3() { cat >/dev/null; [[ "${LIVE:-old}" = "$REVISION" ]]; }
 gh() {
   [[ "$*" == 'workflow run head-spinner.yml --repo chameleonjp-lab/chameleonjp-home-pages --ref main' ]] || exit 2
   echo dispatch >> "$temp/log"
@@ -20,7 +20,6 @@ sleep() { SECONDS=900; }
 step() (source "$temp/step$1")
 reject() { if step "$1"; then echo "Expected failure: $1"; exit 1; fi; }
 : >"$GITHUB_OUTPUT"
-LIVE=$REVISION step 1
 HEAD_SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb step 1
 test ! -s "$GITHUB_OUTPUT"
 step 1

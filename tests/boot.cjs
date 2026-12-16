@@ -131,7 +131,7 @@ async function run(engine) {
         await p.evaluate(
           () =>
             document.querySelector('#home').inert &&
-            document.activeElement === document.querySelector('#error button'),
+            document.activeElement === document.querySelector('#error a:not([hidden]), #error button'),
         ),
       )
       if (mode === 'stall') {

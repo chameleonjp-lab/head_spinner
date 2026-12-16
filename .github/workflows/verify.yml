@@ -10,7 +10,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -30,10 +30,16 @@ jobs:
           ! grep -RE 'chameleonjp-lab\.github\.io' index.html style.css src
       - name: Install browser checks
         run: |
-          npm install --ignore-scripts --no-save --package-lock=false playwright@1.64.1
+          npm install --ignore-scripts --no-save --package-lock=false playwright@1.64.1 @electric-sql/pglite@0.3.14
           npx playwright install --with-deps chromium webkit
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: chameleonjp-lab/chameleonjp_lab
+          ref: 1bc72d4a1a2fdba7b239002d2705a42ee77983c6
+          path: .work/lab
+          persist-credentials: false
       - name: Verify input through the browser
-        timeout-minutes: 8
+        timeout-minutes: 35
         run: |
           set -euo pipefail
           python3 -m http.server 3000 --bind 127.0.0.1 >server.log 2>&1 &
@@ -41,9 +47,4 @@ jobs:
           trap 'status=$?; kill "$server" || true; if (( status )); then tail -80 server.log; fi' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3000/ >/dev/null
           kill -0 "$server"
-          for engine in chromium webkit; do
-            for test in fair contact order; do
-              echo "Running $test ($engine)"
-              node "tests/$test.cjs" "$engine"
-            done
-          done
+          node tests/all.cjs

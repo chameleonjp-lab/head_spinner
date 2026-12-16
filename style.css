@@ -174,11 +174,6 @@ strong {
   color: var(--lime);
   margin-inline: 5px;
 }
-#name {
-  width: 100%;
-  background: #080d11;
-  border: 1px solid #48545d;
-}
 small {
   color: #c6cdd0;
   font-size: 12px;
@@ -243,15 +238,19 @@ nav button {
 }
 
 footer {
-  height: 92px;
+  flex: none;
+  min-height: 92px;
   display: grid;
   place-items: center;
   padding: 0 6%;
 }
 #hint {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  line-height: 1.18;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 5px;
 }
 #hint:before,
 #hint:after {
@@ -275,10 +274,6 @@ footer {
   justify-content: center;
   gap: clamp(11px, 2dvh, 19px);
 }
-#board {
-  max-height: 24dvh;
-  overflow: auto;
-}
 @media (max-height: 700px) {
   .panel,
   #result {
@@ -288,7 +283,7 @@ footer {
     min-height: 50px;
   }
   footer {
-    height: 68px;
+    min-height: 68px;
   }
   h1 {
     margin: 0;
@@ -297,24 +292,11 @@ footer {
     min-height: 158px;
   }
 }
-#board,
 dialog p {
   font-size: 14px;
   color: #d4ddd9;
   overflow: auto;
   overscroll-behavior: contain;
-}
-#board div,
-dialog p div {
-  display: grid;
-  grid-template-columns: 2.6em 1fr 4em;
-  gap: 6px;
-  padding: 10px 0;
-  border-bottom: 1px solid #415055;
-}
-bdi:nth-child(2) {
-  text-align: left;
-  overflow-wrap: anywhere;
 }
 dialog {
   width: min(360px, 90%);
@@ -339,30 +321,12 @@ textarea {
 #record {
   color: var(--lime);
 }
-#status:empty {
-  display: none;
-}
-#status button,
-#board button {
-  margin-left: 10px;
-}
-#result .rank {
-  align-self: center;
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
 #language {
   max-width: 46%;
 }
 .primary {
   padding-inline: 36px;
   overflow-wrap: anywhere;
-}
-@media (max-height: 630px) {
-  #board {
-    max-height: 16dvh;
-  }
 }
 #mute {
   display: grid;
@@ -384,9 +348,6 @@ h1 {
 }
 #title {
   margin-top: 0.3em;
-}
-#board:empty {
-  display: none;
 }
 #boost:before {
   content: '';
@@ -580,9 +541,6 @@ main:has(#game:not([hidden])) #storageWarning {
   letter-spacing: 0.06em;
   color: #d5dfe3;
   outline: none;
-}
-#board {
-  font-size: 12px;
 }
 #paused,
 #error {
@@ -873,3 +831,5 @@ dialog textarea {
   #result { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 }
 #trivia:lang(ja) { word-break: auto-phrase; }
+
+#error a { color: var(--lime); padding: 12px; }

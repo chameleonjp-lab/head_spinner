@@ -182,7 +182,7 @@ async function run() {
       [0, 1],
       [4, 1],
       [5, 1],
-      [24, 2],
+      [19, 1], [20, 2], [24, 2], [99, 9], [100, 10], [299, 25],
       [124, 12],
       [125, 12],
       [249, 24],
@@ -375,10 +375,11 @@ async function run() {
       await p.evaluate(() => shared.files[0].size > 10000 && shared.text.includes('124 spins')),
     )
     await hold()
-    await p.evaluate(() => demo(250, 222))
+    await p.evaluate(() => { window.shared = null; demo(250, 222) })
     await ready()
     await p.evaluate(() => release())
     await p.tap('#result .share')
+    await p.waitForFunction(() => !!window.shared)
     assert.equal(await p.evaluate(() => shared.files[0].name), 'head-spinner-222.png')
     assert.equal(await p.evaluate(() => urls.size), 1)
     await p.evaluate(() => {
@@ -422,7 +423,7 @@ async function run() {
     await p.evaluate(() => {
       switchTo('ja')
       portrait.getContext = () => null
-      delete navigator.share
+      Object.defineProperty(navigator, "share", {configurable:true, value:undefined})
       demo(24)
     })
     await ready()

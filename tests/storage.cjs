@@ -102,7 +102,7 @@ async function test(engine) {
       await a.waitForSelector('#play:enabled')
       await finish(a, 7)
       await check(a, 7)
-      assert.equal(await a.inputValue('#name'), 'Kai')
+      assert.equal(await a.locator('#name').count(), 0)
     }
     await a.evaluate(() => {
       for (const [k, v] of Object.entries({
@@ -135,7 +135,7 @@ async function test(engine) {
       await a.reload()
       await a.waitForSelector('#play:enabled')
       assert.equal(await a.inputValue('#language'), 'ja')
-      assert.equal(await a.inputValue('#name'), '')
+      assert.equal(await a.locator('#name').count(), 0)
       assert.equal(await a.inputValue('#volume'), '0')
       assert.equal(await a.getAttribute('#mute', 'aria-pressed'), 'false')
       await a.evaluate((k) => {

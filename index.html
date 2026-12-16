@@ -4,6 +4,20 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#0b1014" />
   <link rel="canonical" href="https://chameleonjp.com/head_spinner/" />
+  <meta name="description" content="左右にスワイプしてヘッドスピンを開始。傾きと反対側の円をタップして20秒で何回転できるかに挑戦！ 100回転ごとに5秒延長。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ヘッドスピナー" />
+  <meta property="og:description" content="左右にスワイプしてヘッドスピンを開始。傾きと反対側の円をタップして20秒で何回転できるかに挑戦！ 100回転ごとに5秒延長。" />
+  <meta property="og:url" content="https://chameleonjp.com/head_spinner/" />
+  <meta property="og:image" content="https://chameleonjp.com/head_spinner/assets/head-spinner-share.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="逆立ちするダンサーと HEAD SPINNER のタイトル" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://chameleonjp.com/head_spinner/assets/head-spinner-share.jpg" />
+  <meta name="twitter:image:alt" content="逆立ちするダンサーと HEAD SPINNER のタイトル" />
+  <meta name="twitter:title" content="ヘッドスピナー" />
+  <meta name="twitter:description" content="左右にスワイプしてヘッドスピンを開始。傾きと反対側の円をタップして20秒で何回転できるかに挑戦！ 100回転ごとに5秒延長。" />
   <title>ヘッドスピナー</title>
   <link rel="stylesheet" href="style.css" />
   <body>
@@ -20,13 +34,11 @@
           <div class="best">
             <span data-t="best">自己ベスト</span> <b class="bestTurns">0</b> <span data-t="unit">回転</span> · <strong>0</strong> <span data-t="pts">点</span>
           </div>
-          <input id="name" maxlength="24" placeholder="名前（任意）" />
-          <small data-t="privacy">名前と自己ベストはこの端末に保存されます。</small>
+          <small data-t="notice">自己ベストはこの端末に保存します。実験場の集計用にプレイ回数だけを記録します。</small>
           <span role="status" id="preparing" data-t="preparing">ダンサーを読み込み中…</span>
           <button class="primary" id="play" disabled data-t="play">遊ぶ</button>
           <nav>
             <button class="share" data-t="share">Xでシェア</button
-            ><button class="rank" data-t="rank">ランキング</button
             ><button class="lab" data-t="lab">その他のゲーム</button>
           </nav>
         </div>
@@ -82,9 +94,6 @@
           </div>
         </div>
         <button class="primary" id="again" data-t="again">もう一度</button>
-        <div id="status" role="status"></div>
-        <button class="rank" data-t="rank">ランキング</button>
-        <div id="board"></div>
         <nav>
           <button id="back" data-t="home">ホーム</button
           ><button class="share" data-t="imageShare">画像でシェア</button>
@@ -93,6 +102,7 @@
       <div id="storageWarning" hidden role="status" data-t="storage"></div>
       <div id="error" role="alertdialog" aria-modal="true" aria-labelledby="reason" hidden>
         <p id="reason" role="alert"></p>
+        <a hidden href="https://chameleonjp.com/chameleonjp_lab/" data-t="lab">その他のゲーム</a>
         <button onclick="if (!this.disabled) { this.disabled=true; location.reload() }" data-t="reload">再読み込み</button>
       </div>
     </main>

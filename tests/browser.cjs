@@ -34,6 +34,8 @@ async function run(engine) {
     window.open = () => null
     Object.defineProperty(navigator, 'canShare', { value: () => false })
     window.ms = 0
+    window.starts = []
+    localStorage.setItem('head-spinner.name', '"OLD_NAME"')
     Object.defineProperty(performance, 'now', { value: () => ms })
     for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
       document.addEventListener(
@@ -41,38 +43,15 @@ async function run(engine) {
         (e) => Object.defineProperty(e, 'timeStamp', { value: ms }),
         true,
       )
-    window.calls = { start: [], submit: [], top: 0, stored: new Set() }
-    window.pending = []
     window.tick = (delta) =>
       new Promise((resolve) => {
         window.ms += delta
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       })
   })
-  await p.route('**/services.js', async (route) => {
-    const src = fs.readFileSync('src/services.js', 'utf8')
-    await route.fulfill({
-      contentType: 'text/javascript',
-      body:
-        src +
-        `
-   config.api={
-    start:payload=>calls.start.push(payload),
-    submit:async payload=>{
-     calls.submit.push(payload)
-     calls.stored.add(payload.submission_id)
-     if(calls.submit.length===1)throw Error('offline after commit')
-     if(window.defer)await new Promise(resolve=>pending.push(resolve))
-    },
-    top:async()=>{
-      calls.top++
-      if(window.failList)throw Error()
-      if(window.delayList)await new Promise(resolve=>window.returnList=resolve)
-      return Array.from({length:34},(_,i)=>({name:i===0?'<b>Ω</b>':'player'+i,score:i>=29&&i<=31?5:34-i}))
-    }
-   }`,
-    })
-  })
+  await p.route('**/starts.js', r => r.fulfill({
+    contentType:'text/javascript', body:'export function countStart(...args){ window.starts.push(args) }'
+  }))
   const ev = (delta) => p.evaluate((d) => tick(d), delta)
   const shown = (s) => p.isVisible(s)
   const snap = async (name) => p.screenshot({ path: '.work/' + engine + '-' + name + '.png' })
@@ -88,7 +67,7 @@ async function run(engine) {
     await p.mouse.up()
     await ev(0)
   }
-  const stats = () => p.evaluate(() => [calls.start.length, calls.submit.length, calls.stored.size])
+  const stats = () => p.evaluate(() => starts.length)
   const hit = async (offset = 0) => {
     const r = await p.locator('#mark').boundingBox()
     assert(r)
@@ -98,6 +77,8 @@ async function run(engine) {
   const text = (s) => p.textContent(s)
   await p.goto(base)
   await p.waitForSelector('#play:enabled')
+  assert.equal(await p.locator('#name,.rank,#board,#status').count(), 0)
+  assert(!(await p.textContent('body')).includes('OLD_NAME'))
   await ev(100)
   for (const [width, height] of sizes) {
     console.log(engine, width, height)
@@ -106,14 +87,10 @@ async function run(engine) {
     const main = width === 402 && height === 874
     if (main) {
       await snap('home')
-      await p.focus('#name')
       await p.setViewportSize({ width, height: 520 })
       await ev(0)
-      await p.fill('#name', 'Test')
-      assert.equal(await p.inputValue('#name'), 'Test')
       await p.setViewportSize({ width, height })
       await ev(0)
-      await p.fill('#name', '   ')
       await p.tap('#mute')
       await p.evaluate(() => {
         const v = document.querySelector('#volume')
@@ -133,7 +110,6 @@ async function run(engine) {
         v.value = 24
         v.dispatchEvent(new Event('input'))
       })
-      await p.fill('#name', '   ')
     }
     if (width === 320) await p.selectOption('#language', 'de')
     if (width === 390) await p.selectOption('#language', 'ja')
@@ -146,7 +122,7 @@ async function run(engine) {
       await p.touchscreen.tap(160, 350)
       await swipe(12)
       await swipe(0, 100)
-      assert.deepEqual(await stats(), [0, 0, 0])
+      assert.deepEqual(await stats(), 0)
     }
     await swipe(width === 390 ? -125 : 130)
     assert(await shown('#boost'))
@@ -246,10 +222,7 @@ async function run(engine) {
     await ev(1100)
     assert(await shown('#result'))
     if (main) {
-      assert.deepEqual(await stats(), [1, 0, 0])
-      assert.equal(await p.locator('#board div').count(), 32)
-      assert.equal(await text('#board div:last-child bdi'), '30')
-      assert.equal(await p.locator('#board b').count(), 0)
+      assert.deepEqual(await stats(), 1)
       assert(
         await p.evaluate(() => document.activeElement === document.querySelector('#result h2')),
       )
@@ -272,7 +245,6 @@ async function run(engine) {
     await p.tap('dialog > button')
   }
   await p.selectOption('#language', 'ja')
-  await p.fill('#name', ' Kai ')
   await press('#play')
   for (let i = 0; i < 11; i++) {
     console.log(engine, 'round', i)
@@ -295,49 +267,18 @@ async function run(engine) {
     assert(await shown('#result'))
     assert.equal(await p.locator('canvas:not(#portrait)').count(), 4)
     assert.equal(await p.locator('#result canvas#portrait').count(), 1)
-    if (i === 0) {
-      await press('#status button')
-      assert(
-        await p.evaluate(
-          () =>
-            JSON.stringify(calls.submit[0]) === JSON.stringify(calls.submit[1]) &&
-            calls.submit[0].name === 'Kai',
-        ),
-      )
-      assert.equal((await stats())[2], 1)
-      await p.evaluate(() => (window.defer = true))
-    }
-    if (i === 1) await p.evaluate(() => (window.defer = false))
-    if (i === 2) {
-      await p.evaluate(() => pending.shift()())
-      await ev(0)
-      assert.equal(await text('#status'), '送信済み')
-    }
     const after = await stats()
-    assert.equal(after[0], before[0] + 1)
-    assert.equal(after[2], before[2] + 1)
+    assert.equal(after, before + 1)
     await press('#again')
   }
   await swipe()
   await p.reload()
   await p.waitForSelector('#play:enabled')
-  assert.deepEqual(await stats(), [0, 0, 0])
-  assert.equal(await p.inputValue('#name'), ' Kai ')
+  assert.deepEqual(await stats(), 0)
   assert(+(await text('#home strong')) > 0)
-  await p.evaluate(() => (window.failList = true))
-  await press('#home .rank')
-  assert(await shown('dialog p button'))
-  await p.evaluate(() => (window.failList = false))
-  await press('dialog p button')
-  assert.equal(await p.locator('dialog p div').count(), 32)
-  await p.tap('dialog > button')
-  await p.evaluate(() => (window.delayList = true))
-  await press('#home .rank')
-  await p.tap('dialog > button')
   await press('#home .share')
-  await p.evaluate(() => window.returnList())
   await ev(0)
-  assert(await shown('dialog textarea'), 'A delayed ranking replaced the share text')
+  assert(await shown('dialog textarea'))
   await p.tap('dialog > button')
   // Simulate a model fetch failure and then recover through the visible button.
   await p.route('**/head.bin', (route) => route.fulfill({ status: 503, body: '' }), { times: 1 })

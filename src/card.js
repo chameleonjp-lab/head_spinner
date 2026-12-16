@@ -5,15 +5,22 @@ import { tier } from './result.js'
 // One detached drawing surface. Copy synchronously after drawing, before
 // yielding to PNG encoding, so concurrent cards cannot exchange frames.
 let portrait
-export async function scoreCard(end, labels, url) {
+export async function scoreCard(end, labels, url, onPortrait) {
   const { score, spins } = end
+  const level = tier(end)
   let dancer
   try {
     const render = await (portrait ??= stage(document.createElement('canvas'), 640))
-    dancer = render(null, 0, 0, false, true, victoryPose(tier(end)))
+    dancer = render(null, 0, 0, false, true, victoryPose(level))
   } catch (error) {
     portrait = null
     throw error
+  }
+  // The transparent WebGL buffer is only valid during this turn.
+  try {
+    onPortrait?.(dancer, level)
+  } catch {
+    // A missing 2D backdrop must not interrupt sharing.
   }
   const canvas = document.createElement('canvas')
   canvas.width = 1200
@@ -81,5 +88,9 @@ export async function scoreCard(end, labels, url) {
     500,
   )
   text(url.replace(/^https:\/\//, ''), 'bold 26px sans-serif', '#b2c8cc', 71, 568, 489)
-  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+  try {
+    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+  } finally {
+    canvas.width = canvas.height = 0
+  }
 }

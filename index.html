@@ -62,9 +62,13 @@
         </div>
       </section>
       <section id="result" hidden>
-        <h2 tabindex="-1" data-t="result">今回の記録</h2>
+        <div class="resultArt">
+          <canvas id="portrait" width="0" height="0" aria-hidden="true" hidden></canvas>
+          <h2 tabindex="-1" data-t="result">今回の記録</h2>
+        </div>
         <div class="finalTurns" role="group"><b id="resultSpins">0</b> <span data-t="unit">回転</span></div>
         <div class="finalScore"><output>0</output> <span data-t="pts">点</span></div>
+        <p id="trivia" hidden></p>
         <div class="records">
           <div class="best">
             <span data-t="best">自己ベスト</span>

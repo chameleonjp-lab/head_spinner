@@ -798,3 +798,76 @@ dialog textarea {
   font-weight: 900;
   -webkit-text-stroke-width: 2px;
 }
+#result {
+  isolation: isolate;
+  height: 100dvh;
+  min-height: min-content;
+  overflow-wrap: anywhere;
+  padding-bottom: max(4dvh, env(safe-area-inset-bottom));
+}
+.resultArt {
+  flex: 1;
+  position: relative;
+  container-type: size;
+  min-height: 94px;
+  max-height: 380px;
+  display: flex;
+  align-items: end;
+  text-align: left;
+}
+#result h2 {
+  max-width: 45%;
+  text-wrap: balance;
+}
+#portrait {
+  z-index: -2;
+  pointer-events: none;
+  inset: 0 auto auto 67%;
+  transform: translate(-50%, var(--lift, 0%));
+  width: min(113%, 155cqh);
+  height: auto;
+  aspect-ratio: 1;
+}
+#portrait.inverted {
+  width: min(82%, 108cqh);
+}
+#portrait:is([data-pose="5"],[data-pose="6"],[data-pose="9"],[data-pose="11"]) {
+  left: 59%;
+  width: min(98%, 137cqh);
+}
+#portrait:is([data-pose="7"],[data-pose="10"],[data-pose="13"],[data-pose="14"],[data-pose="15"]) {
+  left: 55%;
+  width: min(100%, 155cqh);
+  --lift: -14%;
+}
+#portrait[data-pose="9"] { left: 57%; }
+#portrait[data-pose="7"] { --lift: -25%; }
+#portrait[data-pose="10"] { --lift: -12%; }
+#portrait[data-pose="13"] { --lift: -36%; }
+#portrait[data-pose="18"], #portrait[data-pose="23"] {
+  left: 62%;
+  --lift: -22%;
+  width: min(85%, 140cqh);
+}
+.resultArt:has(#portrait:not([hidden]))::after {
+  content: '';
+  position: absolute;
+  inset: 0 -6% -80dvh;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent calc(100cqh - 32px), #101b22c9 calc(100cqh + 12px), #10161bf0 calc(100cqh + 230px)),
+    radial-gradient(ellipse 58% 135px at 13% calc(100cqh - 20px), #101a22fa 15%, #101a22bb 57%, transparent);
+}
+#trivia {
+  font-size: 1rem;
+  line-height: 1.5;
+  line-break: strict;
+  color: #eef6f4;
+  text-wrap: balance;
+}
+@media (max-width: 360px), (max-height: 700px) {
+  #trivia { font-size: 0.9375rem; }
+  #result { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+}
+#trivia:lang(ja) { word-break: auto-phrase; }

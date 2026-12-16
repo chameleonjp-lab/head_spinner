@@ -293,7 +293,8 @@ async function run(engine) {
     }
     await ev(1200)
     assert(await shown('#result'))
-    assert.equal(await p.locator('canvas').count(), 4)
+    assert.equal(await p.locator('canvas:not(#portrait)').count(), 4)
+    assert.equal(await p.locator('#result canvas#portrait').count(), 1)
     if (i === 0) {
       await press('#status button')
       assert(

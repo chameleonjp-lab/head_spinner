@@ -368,33 +368,39 @@ export function dancer(buffer) {
       )
     })
   }
-  function hand({ wrist: o, fingers: z, sign: s }) {
+  function hand({ wrist: o, fingers: z, sign: s, support = 0 }) {
+    const start = v * 9
     const x = unit(cross(up, z)),
       y = cross(z, x)
-    // Wrist and thenar pad overlap the cuff. The palm and fingertips
-    // share a support plane 3 cm below the wrist when the hand is open.
+    // Head down with the back of the hand up: the loaded thumb points
+    // along s * (up cross fingers). Fold it under as the hand lifts.
+    const radial = s * (2 * support - 1)
     oval(o, x, y, z, 2.98, 2.7, 3.5, skin)
     oval(at(o, x, y, z, 0, -0.24, 4.9), x, y, z, 4.55, 2.76, 5.95, skin)
-    oval(at(o, x, y, z, -2.3 * s, -1.1, 4), x, y, z, 2.45, 1.9, 4.6, skin)
+    oval(at(o, x, y, z, 2.3 * radial, -1.1, 4 - 2 * support), x, y, z, 2.45, 1.9, 4.6, skin)
+    const lengths = [7.4, 8.3, 7.8, 6.25]
+    const load = 1 - smooth((o[1] - 3 - 3 * support) / 12)
     for (let j = 0; j < 4; j++) {
       const k = (j - 1.5) * s
-      const len = [7.4, 8.3, 7.8, 6.25][j]
+      const len = lengths[j]
       const base = at(o, x, y, z, k * 2.06, 0, 8.0 - Math.abs(k) * 0.45)
-      const load = 1 - smooth((o[1] - 3) / 12)
-      const finger = unit(add(z, x, k * (0.055 + 0.21 * load)))
+      const finger = unit(add(z, x, k * (0.055 + 0.21 * load + 0.15 * support)))
       const lateral = cross(y, finger)
+      // Keep cached rings in order. Reach from index to little finger
+      // follows the thumb side without crossing any two fingers.
+      const axis = support ? scale(finger, 1 + support * (lengths[3 - j] / len - 1)) : finger
       surface(8, 8, (i, h) => {
         // Uncurl from the knuckles as the heel of the hand takes weight.
         const curl = (1 - load) * (i / 7) ** 2 * (2.2 + j * 0.52)
         const joint = add(base, y, -curl)
-        if (!building) return rigid(joint, lateral, y, finger)
+        if (!building) return rigid(joint, lateral, y, axis)
         const radius = [1.14, 1.13, 1, 1.04, 0.87, 0.9, 0.74, 0][i]
         const height = radius * [1.55, 1.4, 1.18, 1.06, 1, 1, 1, 1][i]
         rigid(
           joint,
           lateral,
           y,
-          finger,
+          axis,
           cos(h) * radius,
           height * (1 + sin(h)) - 3 + (i === 7 ? 0.6 : 0),
           (len * i) / 7,
@@ -402,11 +408,30 @@ export function dancer(buffer) {
         )
       })
     }
+    // Raise the heel, tapering the arch to zero at the distal pads.
+    if (support) {
+      for (let i = start; i < v * 9; i += 9) {
+        const d = Math.hypot(data[i] - o[0], data[i + 2] - o[2])
+        data[i + 1] -= 3 * support * smooth((d - 2) / 8)
+      }
+    }
+    const angle = -Math.atan(0.85) + 3.06 * support
+    const thumb = support
+      ? add(scale(z, cos(angle)), x, s * sin(angle))
+      : unit(add(z, x, -s * 0.85))
+    // The lowest ring of the tilted thumb is one step below the equator.
+    const slope = (3 - 1.5 * sin(PI / 8)) / (5.5 * cos(PI / 8))
+    const curl = support * (1 - support)
     oval(
-      at(o, x, y, z, -4.9 * s, -1.5, 6.3),
-      x,
+      at(
+        o, x, y, z,
+        s * (11 * support - 4.9),
+        -1.5 - 1.5 * support - 9 * curl,
+        6.3 - 9 * support + 14 * curl,
+      ),
+      mix(x, cross(y, thumb), support),
       y,
-      unit(add(z, x, -s * 0.85)),
+      add(thumb, y, -slope * support),
       1.45,
       1.5,
       5.5,

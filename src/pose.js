@@ -142,24 +142,39 @@ export function pose(r, time, drag = 0, home = false) {
       9 +
       16 * pull +
       sign * (5.6 * sin(t * 5.8) + 4.6 * dir * (1 - brake))
-    const plant = fall ? heading : axes(yaw * release + stance, 0)
-    // When turning away from the fall, reach beside the ribs and back.
-    // The hands stay on their anatomical sides even in profile.
+    // In the three-quarter start, brace wider on the near (left) side.
+    // Each arm unloads on its own lift clock. Home and landing stay separate.
+    const support = home || r?.end ? 0 : 1 - lift
     const behind = fall && lead ? smooth((-side * sin(stopYaw) - 0.3) / 0.55) : 0
-    const palm = add(
-      scale(plant.right, sign * (30 + 12 * ready)),
-      plant.front,
-      18 - 6 * ready - 34 * behind,
-    )
-    palm[1] = 3
-    const wrist = mix(palm, free, spread)
-    const joint = elbow(shoulder, wrist, add(out, chest.front, -0.85 - 0.68 * ready))
     const fan = 0.28 + 0.75 * behind * catchHand
-    const fingers = unit([
+    let fingers = unit([
       sin(shoulderYaw) + sign * fan * cos(shoulderYaw),
       spread * (0.25 + pull),
       cos(shoulderYaw) - sign * fan * sin(shoulderYaw),
     ])
+    let pole = add(out, chest.front, -0.85 - 0.68 * ready)
+    let palm
+    if (support) {
+      const start = axes(yaw * release, 0)
+      palm = add(scale(start.right, sign < 0 ? -51 : 48), start.front, 5)
+      palm[1] = 6
+      const bend = add(scale(start.right, sign < 0 ? -0.45 : 0.7), start.front, -1)
+      bend[1] = 0.7
+      pole = mix(pole, bend, support)
+      const angle = yaw * release + sign * 1.34
+      fingers = unit(mix(fingers, [sin(angle), 0, cos(angle)], support))
+    } else {
+      // When turning away from the fall, reach beside the ribs and back.
+      const plant = fall ? heading : axes(yaw * release + stance, 0)
+      palm = add(
+        scale(plant.right, sign * (30 + 12 * ready)),
+        plant.front,
+        18 - 6 * ready - 34 * behind,
+      )
+      palm[1] = 3
+    }
+    const wrist = mix(palm, free, spread)
+    const joint = elbow(shoulder, wrist, pole)
     const hip = add(waist, hips.right, sign * 9)
     // The trailing knee stays flexed while the leading leg starts its descent.
     const drop = smooth((fall - 0.41 - (sign > 0 ? 0.035 : 0)) / 0.53)
@@ -189,7 +204,7 @@ export function pose(r, time, drag = 0, home = false) {
     const shin = leg(shinAngle)
     const ankle = add(knee, shin, 41)
     const toe = leg(shinAngle + PI / 2 - 0.34 * (1 - drop))
-    limbs.push({ sign, shoulder, elbow: joint, wrist, fingers, hip, knee, ankle, toe, shin })
+    limbs.push({ sign, shoulder, elbow: joint, wrist, fingers, support, hip, knee, ankle, toe, shin })
   }
   return { root, head, chest, hips, shoulders, waist, limbs, yaw, lean }
 }

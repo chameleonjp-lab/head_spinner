@@ -123,3 +123,62 @@ console.log(
   geometry.indices.length / 3,
   geometry.shadowIndices.length / 3,
 )
+
+// Screen slopes are dx/down, including the shader's depth term. The near
+// forearm slopes out. The far wrist stays almost directly below its elbow.
+const readyPose = pose(null, 0)
+for (let i = 0; i <= 600; i++) {
+  const p = pose(null, i / 60, Math.sin(i / 30))
+  for (const [k, l] of p.limbs.entries()) {
+    const [x, y, z] = sub(l.wrist, l.elbow)
+    const down = -y + 0.145 * z
+    const slope = x / down
+    assert(down > 20)
+    assert(k === 0 ? slope < -0.2 && slope > -0.36 : slope >= 0 && slope < 0.12)
+    assert.deepEqual(l.wrist, readyPose.limbs[k].wrist)
+    assert.deepEqual(l.fingers, readyPose.limbs[k].fingers)
+    assert(l.sign * l.fingers[0] > 0.85)
+    assert(Math.abs(Math.hypot(...sub(l.elbow, l.shoulder)) - 31) < 1e-6)
+    assert(Math.abs(Math.hypot(x, y, z) - 27) < 1e-6)
+  }
+}
+
+// Check actual mesh contact after changing poses on the same cached model.
+for (const direction of [-1, 1]) {
+  const r = new Round({ direction, speed: 6.3 })
+  r.phase = 1.8
+  r.drag = direction
+  let previous = pose(null, r.phase, direction)
+  for (let i = 0; i <= 170; i++) {
+    r.advance(i / 1000)
+    const p = pose(r, r.time)
+    for (const [k, l] of p.limbs.entries()) {
+      const step = Math.hypot(...sub(l.wrist, previous.limbs[k].wrist))
+      assert(i ? step < 3.6 : step === 0, 'wrist jump on lift')
+    }
+    previous = p
+    if (i % 5) continue
+    const { vertices, ranges } = model(p)
+    for (const l of p.limbs) {
+      const [a, b] = ranges['hand' + l.sign]
+      function low(start, count) {
+        let y = Infinity
+        for (let j = start; j < start + count; j += 9) y = Math.min(y, vertices[j + 1])
+        return y
+      }
+      assert(low(a, b - a) >= -1e-5)
+      if (i) continue
+      // Three palm ovals, four 8x8 finger meshes and a thumb oval.
+      const oval = 9 * 12 * 9
+      const digit = 8 * 8 * 9
+      assert(low(a + oval, oval) > 0.2)
+      for (let j = 0; j < 4; j++) {
+        const base = a + 3 * oval + j * digit
+        assert(low(base + digit / 2, digit / 2) < 1e-5)
+        assert((vertices[base + digit - 9] - l.wrist[0]) * l.sign > 8)
+      }
+      assert(low(b - oval, oval) < 1e-5)
+    }
+  }
+}
+console.log('Ready forearms, support and both lifts OK')

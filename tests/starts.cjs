@@ -23,6 +23,7 @@ async function run() {
         return js(`
           export function recordPlayStart() {window.single++}
           recordPlayStart.batchOnlyProtocol=${supported ? 1 : 0}
+          recordPlayStart.spinnerSince=1
           recordPlayStart.durable=async (slug,opts)=>{window.receipts.push({slug,...opts});return true}
         `)
       if (url.pathname === '/src/starts.js')
@@ -82,9 +83,6 @@ async function run() {
       requireBatch: true,
     })
     await p.evaluate(() => {
-      const input = document.querySelector('#name')
-      input.value = 'Local'
-      input.dispatchEvent(new Event('input'))
       play.click()
       swipe(152)
       fire(boost, 'pointerdown', 180)

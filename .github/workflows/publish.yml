@@ -31,12 +31,7 @@ jobs:
           [[ "$REVISION" =~ ^[a-f0-9]{40}$ ]]
           head=$(git ls-remote --exit-code https://github.com/chameleonjp-lab/head_spinner.git refs/heads/main | cut -f1)
           if [[ "$head" == "$REVISION" ]]; then
-            if curl -fsS --max-time 12 "https://chameleonjp.com/head_spinner/release.json?before=$GITHUB_RUN_ID" |
-              jq -e --arg sha "$REVISION" '.commit == $sha and (.files | has("index.html") and has("src/app.js"))' >/dev/null; then
-              echo "Release already recorded for $REVISION"
-            else
-              echo "current=true" >> "$GITHUB_OUTPUT"
-            fi
+            echo "current=true" >> "$GITHUB_OUTPUT"
           else
             echo "Superseded by $head"
           fi
@@ -69,11 +64,40 @@ jobs:
           set -euo pipefail
           deadline=$((SECONDS + 720))
           while (( SECONDS < deadline )); do
-            if curl -fsS --max-time 12 "https://chameleonjp.com/head_spinner/release.json?verify=$REVISION-$GITHUB_RUN_ID-$SECONDS" |
-              jq -e --arg sha "$REVISION" '.commit == $sha and (.files | has("index.html") and has("src/app.js"))' >/dev/null; then
-              echo "Manifest confirmed for $REVISION on https://chameleonjp.com/head_spinner/"
-              exit 0
-            fi
+            if python3 - "$REVISION" <<'PY'
+          import hashlib, json, subprocess, sys, tempfile, urllib.request, time
+          sha = sys.argv[1]
+          site = 'https://chameleonjp.com/head_spinner/'
+          def read(path):
+              with urllib.request.urlopen(site + path, timeout=12) as r:
+                  if r.url != site + path: raise ValueError('redirect')
+                  return r.read()
+          def check(ok):
+              if not ok: sys.exit(1)
+          query = '?verify=' + str(time.time_ns())
+          raw = read('release.json' + query)
+          manifest = json.loads(raw)
+          check(manifest['commit'] == sha)
+          with tempfile.TemporaryDirectory() as repo:
+              def git(*args):
+                  return subprocess.check_output(['git', *args], cwd=repo)
+              git('init','--quiet','--bare')
+              git('fetch','--quiet','--no-tags','--depth=1','https://github.com/chameleonjp-lab/head_spinner.git',sha)
+              files = {}
+              for row in git('ls-tree','-rz',sha,'--','index.html','style.css','src','assets').split(b'\0'):
+                  if not row: continue
+                  mode, kind, oid, name = row.decode().split(maxsplit=3)
+                  check(mode in ['100644','100755'] and kind=='blob')
+                  files[name] = hashlib.sha256(git('cat-file','blob',oid)).hexdigest()
+          check(files == manifest['files'] and 'assets/head-spinner-share.jpg' in files)
+          for suffix in [query, '']:
+              check(read('release.json'+suffix) == raw)
+              for path, digest in files.items():
+                  check(hashlib.sha256(read(path+suffix)).hexdigest() == digest)
+              check(hashlib.sha256(read(suffix)).hexdigest() == files['index.html'])
+              print('refresh' if suffix else 'ordinary',sha,len(files))
+          PY
+                      then exit 0; fi
             if head=$(git ls-remote --exit-code https://github.com/chameleonjp-lab/head_spinner.git refs/heads/main | cut -f1) &&
                [[ -n "$head" && "$head" != "$REVISION" ]]; then
               echo "Superseded by $head"

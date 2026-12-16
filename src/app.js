@@ -429,7 +429,12 @@ document.addEventListener('pointerdown', (e) => {
     return
   fingers.set(e.pointerId, ms)
   if (!round) {
-    if (fingers.size !== 1 || !e.isPrimary || !arena.contains(e.target)) return
+    if (fingers.size > 1) {
+      gesture = null
+      targetDrag = 0
+      return
+    }
+    if (!e.isPrimary || !arena.contains(e.target)) return
     const rect = arena.getBoundingClientRect()
     $('#guide').hidden = true
     $('#hint').textContent = labels.swipe
@@ -509,7 +514,9 @@ function fail(key) {
   $('#error p').textContent = labels[key]
   document.querySelectorAll('section').forEach((el) => (el.inert = true))
   $('#error').hidden = false
-  $('#error button').focus()
+  const unsupported = key === 'unsupported'
+  $('#error a').hidden = !unsupported
+  $(unsupported ? '#error a' : '#error button').focus()
 }
 $('#venue').addEventListener('webglcontextlost', () => fail('graphics'))
 canvas.addEventListener('webglcontextlost', () => fail('graphics'))

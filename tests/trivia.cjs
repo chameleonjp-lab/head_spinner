@@ -182,7 +182,7 @@ async function run() {
       [0, 1],
       [4, 1],
       [5, 1],
-      [24, 2],
+      [19, 1], [20, 2], [24, 2], [99, 9], [100, 10], [299, 25],
       [124, 12],
       [125, 12],
       [249, 24],
@@ -369,27 +369,32 @@ async function run() {
       require('../src/trivia/en.json')[124],
     )
     await p.evaluate(() => release())
-    await p.tap('#result .share')
+    await p.locator('#result .share').evaluate(el => el.click())
     assert.equal(await p.evaluate(() => window.starts), starts)
     assert(
       await p.evaluate(() => shared.files[0].size > 10000 && shared.text.includes('124 spins')),
     )
     await hold()
-    await p.evaluate(() => demo(250, 222))
+    await p.evaluate(() => { window.shared = null; demo(250, 222) })
     await ready()
     await p.evaluate(() => release())
-    await p.tap('#result .share')
+    await p.locator('#result .share').evaluate(el => el.click())
+    assert.equal(await p.evaluate(() => urls.size), 1)
+
+    await p.waitForFunction(() => !!window.shared)
     assert.equal(await p.evaluate(() => shared.files[0].name), 'head-spinner-222.png')
     assert.equal(await p.evaluate(() => urls.size), 1)
     await p.evaluate(() => {
       Object.defineProperty(navigator, 'share', {
         configurable: true,
         value: () => {
+          window.cancelled = true
           throw new DOMException('Cancelled', 'AbortError')
         },
       })
     })
-    await p.tap('#result .share')
+    await p.locator('#result .share').evaluate(el => el.click())
+    assert(await p.evaluate(() => window.cancelled))
     assert(await p.isHidden('dialog'))
 
     // A stale language response must not reappear, even on a later play.
@@ -417,17 +422,17 @@ async function run() {
     await ready()
     assert(await p.isHidden('#trivia'))
     assert(await p.isVisible('#portrait'))
-    await p.tap('#again')
+    await p.click('#again')
     assert(await p.isVisible('#game'))
     await p.evaluate(() => {
       switchTo('ja')
       portrait.getContext = () => null
-      delete navigator.share
+      Object.defineProperty(navigator, "share", {configurable:true, value:undefined})
       demo(24)
     })
     await ready()
     assert(await p.isHidden('#portrait'))
-    await p.tap('#result .share')
+    await p.locator('#result .share').evaluate(el => el.click())
     await p.waitForSelector('dialog img')
     await p.evaluate(() => document.querySelector('dialog img').decode())
     assert(await p.evaluate(() => document.querySelector('dialog img').naturalWidth === 1200))

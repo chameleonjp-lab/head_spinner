@@ -144,7 +144,7 @@ async function run(engine) {
     await p.evaluate(() => playTo(30900))
     await p.waitForSelector('#result .share:enabled')
     assert.equal(await p.locator('#result .lab').count(), 0)
-    assert(!(await p.isVisible('#board')))
+    assert.equal(await p.locator('#board,.rank,#status').count(), 0)
     const score = await p.textContent('#result output'),
       spins = await p.textContent('#resultSpins')
     assert(+spins > 100 && +score > +spins * 100)

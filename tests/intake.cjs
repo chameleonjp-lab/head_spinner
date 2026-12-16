@@ -1,4 +1,4 @@
-// Optional integration with a patched, local checkout. Never pass requests through.
+// Integration with the pinned Lab checkout and isolated SQL. Never pass requests through.
 const { PGlite } = require('@electric-sql/pglite')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -8,14 +8,14 @@ const base = 'http://127.0.0.1:3000/'
 async function run() {
   const db = new PGlite()
   await db.exec(
-    'create schema private; create role anon; create role authenticated; create role service_role;',
+    'create schema private; create table public.games(game_slug text primary key,is_active boolean); insert into public.games values (\'head_spinner\',true); create table private.lab_counted_start_modes_v1(game_slug text primary key); insert into private.lab_counted_start_modes_v1 values (\'head_spinner\'); create role anon; create role authenticated; create role service_role;',
   )
   await db.exec(
-    fs.readFileSync(lab + 'docs/chameleonjp-lab/sql/unlisted-play-batch-v1.sql', 'utf8'),
+    fs.readFileSync(lab + 'docs/chameleonjp-lab/staged/fresh-batch-receiver/receiver-only.sql', 'utf8'),
   )
   const receive = async (data) =>
     (
-      await db.query('select public.unlisted_play_batch_v1($1,$2,$3,$4) as r', [
+      await db.query('select public.lab_record_play_start_batch_v1($1,$2,$3,$4) as r', [
         data.p_producer_id,
         data.p_game_slug,
         data.p_play_day,
@@ -24,7 +24,7 @@ async function run() {
     ).rows[0].r
   const enabled = () =>
     db.exec(
-      "insert into private.unlisted_batch_modes_v1(game_slug,accepting) values ('head_spinner',true)",
+      "insert into private.lab_play_batch_modes_v1(game_slug,accepting) values ('head_spinner',true)",
     )
   const browser = await pw[process.argv[2]].launch(
     process.argv[2] === 'webkit' && process.env.WK ? { executablePath: process.env.WK } : {},
@@ -50,6 +50,7 @@ async function run() {
             body: fs
               .readFileSync(path, 'utf8')
               .replace(/https:\/\/[^']+\.supabase\.co\/rest\/v1\/rpc\//, base + 'rpc/')
+              .replace('const spinnerSince = null;', 'const spinnerSince = 1;')
               .replaceAll('https://chameleonjp.com', base.slice(0, -1)),
           })
         }
@@ -62,7 +63,7 @@ async function run() {
           })
         return r.continue()
       }
-      if (!url.pathname.endsWith('/rpc/unlisted_play_batch_v1')) {
+      if (!url.pathname.endsWith('/rpc/lab_record_play_start_batch_v1')) {
         unexpected.push(url.pathname)
         return r.abort()
       }
@@ -83,8 +84,9 @@ async function run() {
     })
     await ctx.addInitScript(() => {
       window.ms = 1000
-      window.wall = Date.now()
-      Date.now = () => wall
+      const realNow = Date.now
+      window.wall = 0
+      Date.now = () => realNow() + wall
       Object.defineProperty(performance, 'now', { value: () => ms })
       Element.prototype.setPointerCapture = () => {}
       window.swipe = (dx) => {
@@ -112,7 +114,7 @@ async function run() {
             const db = r.result
             if (!db.objectStoreNames.contains('buckets')) return resolve([])
             const read = db.transaction('buckets').objectStore('buckets').getAll()
-            read.onsuccess = () => resolve(read.result)
+            read.onsuccess = () => { db.close(); resolve(read.result) }
           }
         })
     })
@@ -147,11 +149,7 @@ async function run() {
     const b = await ctx.newPage()
     await Promise.all([ready(a), ready(b)])
     await b.evaluate(() => {
-      {
-        const input = document.querySelector('#name')
-        input.value = 'Private'
-        input.dispatchEvent(new Event('input'))
-      }
+      localStorage.setItem('head-spinner.name','"Private"')
       play.click()
       swipe(180)
     })
@@ -177,13 +175,13 @@ async function run() {
     assert.equal((await a.evaluate(() => rows()))[0].ack, 0)
     await enabled()
     // Leave one credit in an isolated synthetic minute for a partial ACK.
-    await db.exec(`insert into private.unlisted_batch_admission_v1 values
+    await db.exec(`insert into private.lab_play_batch_admission_v1 values
       ('head_spinner', date_trunc('minute',clock_timestamp()) + interval '2 minutes',119)`)
     phase = 'partial'
     await flush()
     await until('ack', 1)
     assert.equal((await a.evaluate(() => rows()))[0].total, 2)
-    await db.exec('delete from private.unlisted_batch_admission_v1')
+    await db.exec('delete from private.lab_play_batch_admission_v1')
     phase = 'drop'
     await flush()
     await until('attempts', 2)
@@ -195,7 +193,7 @@ async function run() {
     assert.deepEqual(unexpected, [])
     const total = async () =>
       Number(
-        (await db.query('select play_count from private.unlisted_batch_days_v1')).rows[0]
+        (await db.query('select play_count from private.lab_play_batch_days_v1')).rows[0]
           .play_count,
       )
     assert.equal(await total(), 2)
@@ -204,11 +202,7 @@ async function run() {
     assert.equal((await receive(large)).accepted_total, 36)
     assert.equal((await receive(requests[0])).accepted_total, 36)
     assert.equal(await total(), 36)
-    assert.equal(
-      (await db.query("select to_regclass('public.games') as catalog")).rows[0].catalog,
-      null,
-    )
-    console.log('2 valid swipes = 2 accepted, partial 32 → 36, no catalog PASS')
+    console.log('2 valid swipes = 2 accepted, partial 32 → 36 PASS')
   } finally {
     await browser.close()
     await db.close()

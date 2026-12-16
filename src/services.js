@@ -1,27 +1,12 @@
-// Replace only after the game ID, endpoints and server-side deduplication are confirmed.
-// top() must return participants (not plays), including every tie at the cutoff.
 export const config = {
   lab: 'https://chameleonjp.com/chameleonjp_lab/',
   gameUrl: 'https://chameleonjp.com/head_spinner/',
-  detail: null,
-  api: null,
-}
-export function leaders(rows) {
-  const sorted = rows.slice().sort((a, b) => b.score - a.score)
-  let rank = 0
-  return sorted
-    .filter((r) => r.score >= (sorted[29]?.score ?? 0))
-    .map(({ name, score }, i) => {
-      if (!i || score !== sorted[i - 1].score) rank = i + 1
-      return { rank, name, score }
-    })
 }
 const valid = {
   bestTurns: (value) => Number.isSafeInteger(value) && value >= 0,
   bestPoints: (value) => Number.isSafeInteger(value) && value >= 0,
   volume: (value) => Number.isInteger(value) && value >= 0 && value <= 100,
   mute: (value) => typeof value === 'boolean',
-  name: (value) => typeof value === 'string',
   language: (value) => typeof value === 'string',
 }
 function unavailable() {
@@ -70,28 +55,13 @@ export function updateBest(score, seen, done, key = 'bestPoints') {
     })
   else commit()
 }
-function id() {
+export function id() {
   if (crypto.randomUUID) return crypto.randomUUID()
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   bytes[6] = (bytes[6] & 15) | 64
   bytes[8] = (bytes[8] & 63) | 128
   return Array.from(bytes,(n,i) => ([4,6,8,10].includes(i) ? '-' : '') + n.toString(16).padStart(2,'0')).join('')
 }
-export function begin(name, api = config.api, count) {
-  const play = Object.freeze({ name: name.trim(), play_id: id() })
-  count?.(play.play_id, Date.now())
-  if (api)
-    Promise.resolve()
-      .then(() => api.start({ play_id: play.play_id }))
-      .catch(() => {})
-  let submission
-  return (score) => {
-    if (!api || !play.name) return null
-    submission ??= Object.freeze({ ...play, score, submission_id: id() })
-    return () => api.submit(submission)
-  }
-}
-
 export function shareText(labels, result) {
   const message =
     result == null

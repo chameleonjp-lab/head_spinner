@@ -1,0 +1,5 @@
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+chromium { saved: false, bottom: 624, obsolete: 5 }
+{ multi: 1, afterSingle: 1 }
+webkit { saved: false, bottom: 574, obsolete: 5 }
+{ multi: 1, afterSingle: 1 }

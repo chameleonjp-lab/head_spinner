@@ -1,0 +1,90 @@
+name: Check public Head Spinner on mobile browsers
+on:
+  push:
+    branches: [checks/head-spinner-live-5ff282b]
+permissions: {}
+jobs:
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+      LIBGL_ALWAYS_SOFTWARE: 1
+    steps:
+      - name: Prepare mobile browser
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts --no-save --package-lock=false playwright@1.64.1
+          npx playwright install --with-deps "$BROWSER"
+      - name: Play live game on chameleonjp.com without any external requests
+        run: |
+          xvfb-run -a node <<'JS'
+          const driver = require('playwright')
+          const assert = require('node:assert/strict')
+          const url = 'https://chameleonjp.com/head_spinner/'
+          const name = process.env.BROWSER
+          ;(async () => {
+            const browser = await driver[name].launch(name === 'chromium' ? {args:['--enable-unsafe-swiftshader']} : { headless: true })
+            try {
+              console.log(name, browser.version(), url)
+              const p = await browser.newPage({isMobile:true,hasTouch:true,locale:'ja-JP',viewport:{width:402,height:874},serviceWorkers:'block'})
+              p.setDefaultTimeout(15000)
+              const issues=[]
+              p.on('pageerror', error => issues.push(String(error)))
+              p.on('response', res => {if(!res.ok()) issues.push(res.status()+' '+res.url())})
+              await p.route('**/*',r=>r.request().url().startsWith(url)&&r.request().method()==='GET' ? r.continue() : r.abort())
+              await p.addInitScript(() => localStorage.setItem('head-spinner.mute','true'))
+              const live=await p.request.get(url+'release.json?verify='+Date.now())
+              assert.equal(live.status(),200)
+              const manifest=await live.json()
+              assert.equal(manifest.commit,'5ff282b9949e8ed232541bd23ec6d88725483ff0')
+              const app=p.waitForResponse(res=>res.url()===url+'src/app.js')
+              const response=await p.goto(url)
+              assert.equal(response.status(),200)
+              assert.equal(p.url(),url)
+              await p.waitForSelector('#play:enabled, #error:not([hidden])')
+              console.log('home', await p.locator('body').innerText())
+              assert(await p.isEnabled('#play'))
+              const digest=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex')
+              assert.equal(digest(await response.body()),manifest.files['index.html'])
+              assert.equal(digest(await (await app).body()),manifest.files['src/app.js'])
+              assert(await p.isVisible('.bestTurns'))
+              console.log('Verified default page and app against',manifest.commit)
+              assert.equal(await p.locator('link[rel=canonical]').getAttribute('href'),url)
+              assert.equal(await p.locator('#language option').count(),15)
+              assert.equal(await p.locator('.rank:visible').count(),0)
+              for(const [width,height] of [[320,568],[390,844],[430,932],[402,874]]){
+                await p.setViewportSize({width,height})
+                await p.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))})
+                await p.waitForFunction(expected=>innerWidth === expected, width)
+                const dims=await p.evaluate(()=>({scroll:document.documentElement.scrollWidth,inner:innerWidth,body:document.body.scrollWidth,play:document.getElementById('play').getBoundingClientRect().bottom}))
+                console.log('Dimensions',width,height,JSON.stringify(dims))
+                assert(dims.scroll<=dims.inner && dims.body<=dims.inner)
+                assert(await p.isVisible('#play'))
+                console.log('Ready',width,height)
+              }
+              await p.tap('#play')
+              await p.waitForSelector('#arena')
+              const area=await p.locator('#arena').boundingBox()
+              const y=area.y+area.height/2
+              await p.mouse.move(area.x+0.18*area.width,y)
+              await p.mouse.down()
+              await p.mouse.move(area.x+0.82*area.width,y,{steps:2})
+              await p.mouse.up()
+              await p.waitForSelector('#boost')
+              await p.waitForSelector('#result')
+              console.log('result',await p.locator('#result').innerText())
+              assert(Number(await p.locator('#result output').innerText())>0)
+              assert(Number(await p.locator('#resultSpins').innerText())>0)
+              await p.tap('#again')
+              await p.waitForSelector('#arena')
+              assert.deepEqual(issues,[])
+              console.log('PASS: public home, 3D model, launch, spins, results and restart')
+            } finally {
+              await browser.close()
+            }
+          })().catch(e=>{ console.error(e); process.exit(1) })
+          JS

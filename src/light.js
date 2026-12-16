@@ -166,7 +166,7 @@ export function lighting(gl) {
   const fast = gl.getUniformLocation(program, 'fast')
   return {
     program,
-    draw(length, width, height, parity, full, coarse, shadowLength, direct) {
+    draw(length, width, height, parity, full, coarse, shadowLength, direct, portrait) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, coarse)
       if (!direct) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, target)
@@ -182,8 +182,10 @@ export function lighting(gl) {
       gl.uniform1i(fast, direct ? 1 : 0)
       gl.uniform1i(floorPass, 1)
       gl.depthMask(false)
-      if (direct) gl.drawElements(gl.TRIANGLES, shadowLength, gl.UNSIGNED_SHORT, 0)
-      else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      if (!portrait) {
+        if (direct) gl.drawElements(gl.TRIANGLES, shadowLength, gl.UNSIGNED_SHORT, 0)
+        else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, full)
       gl.depthMask(true)
       gl.uniform1i(floorPass, 0)

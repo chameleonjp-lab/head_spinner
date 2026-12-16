@@ -14,7 +14,7 @@ export function smooth(t) {
   return t * t * (3 - 2 * t)
 }
 export const up = [0, 1, 0]
-function axes(angle, lean) {
+export function axes(angle, lean) {
   const x = [cos(lean), -sin(lean), 0]
   return {
     right: add(scale(x, cos(angle)), [0, 0, -sin(angle)]),
@@ -23,7 +23,7 @@ function axes(angle, lean) {
   }
 }
 // Fold in the dancer’s sagittal plane, whatever the final heading.
-function pitchFrame(frame, angle) {
+export function pitchFrame(frame, angle) {
   const { right, axis, front } = frame
   return {
     right,
@@ -32,13 +32,13 @@ function pitchFrame(frame, angle) {
   }
 }
 // Elbow pole is behind and outside the chest. Solve a fixed-length two-link arm.
-function elbow(a, b, pole) {
+export function jointAt(a, b, pole, upper = 31, lower = 27) {
   const d = sub(b, a),
     length = Math.hypot(...d),
     line = unit(d)
-  const along = (31 * 31 - 27 * 27 + length * length) / (2 * length)
+  const along = (upper * upper - lower * lower + length * length) / (2 * length)
   const normal = unit(add(pole, line, -dot(line, pole)))
-  return add(add(a, line, along), normal, Math.sqrt(Math.max(0, 31 * 31 - along * along)))
+  return add(add(a, line, along), normal, Math.sqrt(Math.max(0, upper * upper - along * along)))
 }
 export function pose(r, time, drag = 0, home = false) {
   const t = r?.time ?? 0,
@@ -146,13 +146,14 @@ export function pose(r, time, drag = 0, home = false) {
     // Each arm unloads on its own lift clock. Home and landing stay separate.
     const support = home || r?.end ? 0 : 1 - lift
     const behind = fall && lead ? smooth((-side * sin(stopYaw) - 0.3) / 0.55) : 0
-    const fan = 0.28 + 0.75 * behind * catchHand
+    const loaded = ready * (1 - lift)
+    const fan = 0.28 - 0.19 * loaded + 0.75 * behind * catchHand
     let fingers = unit([
       sin(shoulderYaw) + sign * fan * cos(shoulderYaw),
       spread * (0.25 + pull),
       cos(shoulderYaw) - sign * fan * sin(shoulderYaw),
     ])
-    let pole = add(out, chest.front, -0.85 - 0.68 * ready)
+    let pole = add(add(out, chest.front, -0.85 - 0.72 * loaded), up, 1.65 * loaded)
     let palm
     if (support) {
       // Start at rest and approach the spin rate without overshooting it.
@@ -171,14 +172,14 @@ export function pose(r, time, drag = 0, home = false) {
       // When turning away from the fall, reach beside the ribs and back.
       const plant = fall ? heading : axes(yaw * release + stance, 0)
       palm = add(
-        scale(plant.right, sign * (30 + 12 * ready)),
+        scale(plant.right, sign * (30 + 6 * ready)),
         plant.front,
-        18 - 6 * ready - 34 * behind,
+        18 + 17 * ready - 34 * behind,
       )
       palm[1] = 3
     }
     const wrist = mix(palm, free, spread)
-    const joint = elbow(shoulder, wrist, pole)
+    const joint = jointAt(shoulder, wrist, pole)
     const hip = add(waist, hips.right, sign * 9)
     // The trailing knee stays flexed while the leading leg starts its descent.
     const drop = smooth((fall - 0.41 - (sign > 0 ? 0.035 : 0)) / 0.53)

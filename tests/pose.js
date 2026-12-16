@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { pose, sub } from '../src/pose.js'
+import { pose, sub, unit, dot, up, cross } from '../src/pose.js'
 import { dancer } from '../src/model.js'
 import { Round } from '../src/game.js'
 const model = dancer(readFileSync('assets/head.bin').buffer)
@@ -169,10 +169,15 @@ for (const direction of [-1, 1]) {
         return y
       }
       assert(low(a, b - a) >= 0)
-      if (i) continue
       // Three palm ovals, four 8x8 finger meshes and a thumb oval.
       const oval = 9 * 12 * 9
       const digit = 8 * 8 * 9
+      // Test in the moving hand frame: the thumb must stay on the
+      // anatomical side throughout release, even when spinning away.
+      const thumb = vertices.subarray(b - oval, b - oval + 3)
+      const across = unit(cross(up, l.fingers))
+      assert(dot(sub(thumb, l.wrist), across) * l.sign > 4, 'thumb crossed palm')
+      if (i) continue
       assert(low(a + oval, oval) > 0.2)
       for (let j = 0; j < 4; j++) {
         const base = a + 3 * oval + j * digit
@@ -183,7 +188,7 @@ for (const direction of [-1, 1]) {
       // wrist and the little finger fans toward the camera.
       assert(low(b - oval, oval) < 1e-5)
       assert(vertices[b - oval + 2] < l.wrist[2])
-      assert(vertices[a + 3 * oval + digit - 7] > l.wrist[2])
+      assert(vertices[b - oval - 9 + 2] > l.wrist[2])
     }
   }
 }

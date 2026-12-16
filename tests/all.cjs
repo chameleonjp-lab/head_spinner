@@ -1,7 +1,18 @@
 // Start the loopback server documented in README first.
 const { execFileSync } = require('node:child_process')
 for (const engine of ['chromium', 'webkit'])
-  for (const name of ['browser', 'contact', 'order', 'storage', 'boot', 'realtime', 'round', 'audio']) {
+  for (const name of [
+    'browser',
+    'contact',
+    'order',
+    'storage',
+    'boot',
+    'realtime',
+    'round',
+    'audio',
+    'finale',
+    'starts',
+  ]) {
     console.log(engine, name)
     execFileSync(process.execPath, [`tests/${name}.cjs`, engine], { stdio: 'inherit' })
   }

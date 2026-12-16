@@ -372,35 +372,29 @@ export function dancer(buffer) {
     const start = v * 9
     const x = unit(cross(up, z)),
       y = cross(z, x)
-    // Head down with the back of the hand up: the loaded thumb points
-    // along s * (up cross fingers). Fold it under as the hand lifts.
-    const radial = s * (2 * support - 1)
+    // The thumb stays on the same side of the forearm throughout lift.
     oval(o, x, y, z, 2.98, 2.7, 3.5, skin)
     oval(at(o, x, y, z, 0, -0.24, 4.9), x, y, z, 4.55, 2.76, 5.95, skin)
-    oval(at(o, x, y, z, 2.3 * radial, -1.1, 4 - 2 * support), x, y, z, 2.45, 1.9, 4.6, skin)
-    const lengths = [7.4, 8.3, 7.8, 6.25]
+    oval(at(o, x, y, z, 2.3 * s, -1.1, 4 - 2 * support), x, y, z, 2.45, 1.9, 4.6, skin)
     const load = 1 - smooth((o[1] - 3 - 3 * support) / 12)
     for (let j = 0; j < 4; j++) {
-      const k = (j - 1.5) * s
-      const len = lengths[j]
+      const k = (1.5 - j) * s
+      const len = [7.6, 8.4, 7.7, 6.1][j]
       const base = at(o, x, y, z, k * 2.06, 0, 8.0 - Math.abs(k) * 0.45)
-      const finger = unit(add(z, x, k * (0.055 + 0.21 * load + 0.15 * support)))
+      const finger = unit(add(z, x, k * (0.055 + 0.13 * load + 0.23 * support)))
       const lateral = cross(y, finger)
-      // Keep cached rings in order. Reach from index to little finger
-      // follows the thumb side without crossing any two fingers.
-      const axis = support ? scale(finger, 1 + support * (lengths[3 - j] / len - 1)) : finger
       surface(8, 8, (i, h) => {
         // Uncurl from the knuckles as the heel of the hand takes weight.
         const curl = (1 - load) * (i / 7) ** 2 * (2.2 + j * 0.52)
         const joint = add(base, y, -curl)
-        if (!building) return rigid(joint, lateral, y, axis)
+        if (!building) return rigid(joint, lateral, y, finger)
         const radius = [1.14, 1.13, 1, 1.04, 0.87, 0.9, 0.74, 0][i]
         const height = radius * [1.55, 1.4, 1.18, 1.06, 1, 1, 1, 1][i]
         rigid(
           joint,
           lateral,
           y,
-          axis,
+          finger,
           cos(h) * radius,
           height * (1 + sin(h)) - 3 + (i === 7 ? 0.6 : 0),
           (len * i) / 7,
@@ -409,24 +403,15 @@ export function dancer(buffer) {
       })
     }
     const thumbStart = v * 9
-    const open = -Math.atan(0.85)
+    const open = Math.atan(0.85)
     const angle = open + (0.75 * PI - open) * support
     const thumb = support
       ? add(scale(z, cos(angle)), x, s * sin(angle))
-      : unit(add(z, x, -s * 0.85))
+      : unit(add(z, x, s * 0.85))
     // The lowest ring of the tilted thumb is one step below the equator.
     const slope = (3 - 1.5 * sin(PI / 8)) / (5.5 * cos(PI / 8))
-    const curl = support * (1 - support)
     oval(
-      at(
-        o,
-        x,
-        y,
-        z,
-        s * (11 * support - 4.9),
-        -1.5 - 1.5 * support - 9 * curl,
-        6.3 - 9 * support + 14 * curl,
-      ),
+      at(o, x, y, z, s * (4.9 + 1.2 * support), -1.5 - 1.5 * support, 6.3 - 9 * support),
       mix(x, cross(y, thumb), support),
       y,
       add(thumb, y, -slope * support),
@@ -650,10 +635,10 @@ export function dancer(buffer) {
     v = 0
     finish = 117
     face(p)
-    {
+    if (p.freeHead !== 1) {
       let low = Infinity
       for (let i = count * 9 + 1; i < v * 9; i += 9) low = Math.min(low, data[i])
-      for (let i = 1; i < v * 9; i += 9) data[i] -= low - (p.root[1] - 10)
+      for (let i = 1; i < v * 9; i += 9) data[i] -= (low - (p.root[1] - 10)) * (1 - (p.freeHead ?? 0))
     }
     // In a deep fold the back of the trousers follows the pelvis. Keep the
     // shared inner seam tucked into the seat instead of stretching it upward.

@@ -141,7 +141,7 @@ async function run(engine) {
     await snap('bonus')
     await p.evaluate(() => playTo(20100))
     assert(await p.isVisible('#game'))
-    await p.evaluate(() => playTo(26900))
+    await p.evaluate(() => playTo(30900))
     await p.waitForSelector('#result .share:enabled')
     assert.equal(await p.locator('#result .lab').count(), 0)
     assert(!(await p.isVisible('#board')))

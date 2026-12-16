@@ -71,12 +71,15 @@ export function updateBest(score, seen, done, key = 'bestPoints') {
   else commit()
 }
 function id() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
-    n.toString(16).padStart(2, '0'),
-  ).join('')
+  if (crypto.randomUUID) return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 15) | 64
+  bytes[8] = (bytes[8] & 63) | 128
+  return Array.from(bytes,(n,i) => ([4,6,8,10].includes(i) ? '-' : '') + n.toString(16).padStart(2,'0')).join('')
 }
-export function begin(name, api = config.api) {
+export function begin(name, api = config.api, count) {
   const play = Object.freeze({ name: name.trim(), play_id: id() })
+  count?.(play.play_id, Date.now())
   if (api)
     Promise.resolve()
       .then(() => api.start({ play_id: play.play_id }))
@@ -93,7 +96,7 @@ export function shareText(labels, result) {
   const message =
     result == null
       ? labels.hook
-      : result.spins + ' ' + labels.unit + ' · ' + result.score + ' ' + labels.pts
+      : result.spins + ' ' + labels.spinUnit(result.spins) + ' · ' + result.score + ' ' + labels.pointUnit(result.score)
   return labels.title + '\n' + message
 }
 export function shareUrl(text, url) {

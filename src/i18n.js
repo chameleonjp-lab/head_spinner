@@ -93,3 +93,33 @@ export function locale(saved, browser) {
   }
   return 'en'
 }
+
+// Keep the wire/audio codes independent of what is read or spoken by the UI.
+const feedback = {
+  ja: '言語|グレイト！|ナイス！|バッド！|タイムアップ|名前と記録はこの端末内。開始回数だけを集計用に保存します。',
+  en: 'Language|Great!|Nice!|Bad!|Time up!|Name and scores stay here. Only starts are logged for counting.|spin|pt',
+  es: 'Idioma|¡Genial!|¡Bien!|¡Fallo!|¡Tiempo!|Nombre y récords locales. Solo se registran los inicios.|vuelta|pt',
+  'pt-BR': 'Idioma|Ótimo!|Boa!|Errou!|Tempo!|Nome e recordes locais. Só registramos os inícios.|giro|pt',
+  'zh-Hans': '语言|太棒了！|不错！|失误！|时间到！|名字和成绩仅保存在本机。仅记录开局次数用于统计。',
+  fr: 'Langue|Super !|Bien !|Raté !|Terminé !|Nom et scores sur cet appareil. Seuls les débuts de partie sont comptés.|tour|pt',
+  de: 'Sprache|Klasse!|Gut!|Daneben!|Zeit um!|Name und Rekorde bleiben lokal. Nur Spielstarts werden gezählt.|Drehung',
+  ko: '언어|최고!|좋아요!|실패!|시간 종료|이름과 기록은 기기에만 저장하고 시작 횟수만 집계용으로 기록합니다.',
+  ru: 'Язык|Супер!|Хорошо!|Мимо!|Время!|Имя и рекорды на устройстве. Для статистики записываем только старты.|оборот',
+  it: 'Lingua|Ottimo!|Bene!|Errore!|Tempo!|Nome e record locali. Registriamo solo gli avvii.|giro',
+  'zh-Hant': '語言|太棒了！|不錯！|失誤！|時間到！|名字與成績只保存在本機。僅記錄開局次數供統計。',
+  id: 'Bahasa|Hebat!|Bagus!|Luput!|Waktu habis!|Nama dan skor di perangkat. Hanya awal permainan yang dicatat.',
+  tr: 'Dil|Harika!|Güzel!|Kaçtı!|Süre doldu!|Ad ve rekorlar cihazda kalır. Yalnız oyun başlangıçları sayılır.',
+  vi: 'Ngôn ngữ|Tuyệt!|Tốt!|Trượt!|Hết giờ!|Tên và điểm lưu trên máy. Chỉ ghi số lần bắt đầu.',
+  th: 'ภาษา|ยอดเยี่ยม!|ดีมาก!|พลาด!|หมดเวลา!|ชื่อและคะแนนเก็บในเครื่อง บันทึกเฉพาะจำนวนครั้งที่เริ่มเล่นเพื่อทำสถิติ',
+}
+for (const [id, labels] of Object.entries(languages)) {
+  const [selector, great, NICE, bad, time, notice, one, point] = feedback[id].split('|')
+  Object.assign(labels, { selector, great, NICE, bad, 'TIME UP': time, notice })
+  const rules = new Intl.PluralRules(id)
+  labels.spinUnit = n => {
+    const form = rules.select(n)
+    if (id === 'ru' && form === 'few') return 'оборота'
+    return form === 'one' && one ? one : labels.unit
+  }
+  labels.pointUnit = n => point && rules.select(n) === 'one' ? point : labels.pts
+}

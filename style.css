@@ -779,3 +779,11 @@ dialog textarea {
   white-space: nowrap;
 }
 :lang(th) #judge[data-grade]:not([data-grade='']) { font-size: min(8vw,4dvh); }
+:lang(ja) #judge[data-grade]:not([data-grade='']),
+:lang(ko) #judge[data-grade]:not([data-grade='']),
+:lang(zh) #judge[data-grade]:not([data-grade='']),
+:lang(th) #judge[data-grade]:not([data-grade='']) {
+  font-family: system-ui, sans-serif;
+  font-weight: 900;
+  -webkit-text-stroke-width: 2px;
+}

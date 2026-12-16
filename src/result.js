@@ -1,4 +1,4 @@
-export const tier = end => Math.min(25, Math.max(1, Math.floor(end.spins / 10)))
+export const tier = (end) => Math.min(25, Math.max(1, Math.floor(end.spins / 10)))
 
 export function fitResult() {
   const row = document.querySelector('.finalTurns')
@@ -10,5 +10,6 @@ export function fitResult() {
   if (available >= width + 9) return
   row.style.gap = '4px'
   if (available < width + 4)
-    number.style.fontSize = Math.floor(parseFloat(getComputedStyle(number).fontSize) * (available - 5) / width) + 'px'
+    number.style.fontSize =
+      Math.floor((parseFloat(getComputedStyle(number).fontSize) * (available - 5)) / width) + 'px'
 }

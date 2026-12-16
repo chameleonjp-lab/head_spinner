@@ -6,6 +6,15 @@ async function test(engine) {
   )
   try {
     const context = await b.newContext({ locale: 'ja' })
+    // Storage races use menu.finished directly. Freeze only the unrelated
+    // continuous home animation while the two real tabs exchange events.
+    await context.route('**/src/app.js', async (route) => {
+      const source = await (await route.fetch()).text()
+      await route.fulfill({
+        contentType: 'text/javascript',
+        body: source.replaceAll('requestAnimationFrame(frame)', ''),
+      })
+    })
     const base = 'http://127.0.0.1:3000/' + (process.argv[3] || '')
     const [a, c] = await Promise.all([context.newPage(), context.newPage()])
     await context.addInitScript(() => {
@@ -50,7 +59,11 @@ async function test(engine) {
         await finish(c, 7)
         await finish(a, 20)
       }
-      await c.waitForTimeout(150)
+      // WebKit can expose the new storage value before dispatching the
+      // cross-tab event, especially during PNG encoding. Wait for the UI,
+      // then still check storage, both scores, record flags and write counts.
+      await c.waitForFunction(() => document.querySelector('#home strong').textContent === '20',
+        null, { timeout: 4000 })
       const values = await check(c, 20)
       assert(values[2])
       assert.equal(await c.textContent('#result strong'), '20')

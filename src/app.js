@@ -1,5 +1,14 @@
 import { started, finished, reset, labels } from './menu.js'
-import { playCue, prepareCue, silence, sound, prepareMusic, playMusic, pauseMusic, stopMusic } from './audio.js'
+import {
+  playCue,
+  prepareCue,
+  silence,
+  sound,
+  prepareMusic,
+  playMusic,
+  pauseMusic,
+  stopMusic,
+} from './audio.js'
 import { Round, swipe, center, ROUND_SECONDS, BONUS_SECONDS, BONUS_SPINS } from './game.js'
 import { stage } from './stage.js'
 import { cheers } from './cheer.js'
@@ -113,7 +122,9 @@ function paint(finalFrame = false) {
       turns.textContent = count
       turns.nextElementSibling.textContent = labels.spinUnit(+count)
     }
-    counter.nextElementSibling.textContent = labels.pointUnit(+score)
+    const scoreUnit = labels.pointUnit(+score)
+    if (counter.nextElementSibling.textContent !== scoreUnit)
+      counter.nextElementSibling.textContent = scoreUnit
     const remaining = round?.remaining ?? ROUND_SECONDS
     const seconds = (Math.ceil(remaining * 10) / 10).toFixed(1)
     if (timer.textContent !== seconds) {
@@ -271,7 +282,7 @@ function contact(ms, input) {
   advance()
 }
 function result() {
-  const {score, spins} = round.end
+  const { score, spins } = round.end
   $('.finalTurns span').textContent = labels.spinUnit(spins)
   $('.finalScore span').textContent = labels.pointUnit(score)
   finished(round.end)
@@ -285,7 +296,12 @@ function frame() {
   if (!paused && screen !== 'result' && !document.hidden) {
     if (round || now() - lastFrame > 0.034) {
       advance()
-      const finalFrame = !!round?.end && !waiting && (round.end.reason === 'time' ? clock - confirmedAt >= 5 : clock - round.end.at - landingDelay >= 1)
+      const finalFrame =
+        !!round?.end &&
+        !waiting &&
+        (round.end.reason === 'time'
+          ? clock - confirmedAt >= 5
+          : clock - round.end.at - landingDelay >= 1)
       paint(finalFrame)
       // Commit only once, after the last successful landing frame.
       if (finalFrame && round && !paused) result()
@@ -317,7 +333,6 @@ $('#resume').onclick = () => {
   $('#paused').hidden = true
   if (accepted && !accepted.end) playMusic()
   paint()
-
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && paused && !$('#resume').hidden && $('#error').hidden) $('#resume').focus()

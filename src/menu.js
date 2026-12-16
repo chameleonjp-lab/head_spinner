@@ -47,8 +47,12 @@ name.oninput = () => save('name', name.value)
 function renderBest() {
   document.querySelectorAll('.bestTurns').forEach((el) => (el.textContent = bestTurns))
   document.querySelectorAll('.best strong').forEach((el) => (el.textContent = best))
-  document.querySelectorAll('.best [data-t="unit"]').forEach(el => el.textContent = labels.spinUnit(bestTurns))
-  document.querySelectorAll('.best [data-t="pts"]').forEach(el => el.textContent = labels.pointUnit(best))
+  document
+    .querySelectorAll('.best [data-t="unit"]')
+    .forEach((el) => (el.textContent = labels.spinUnit(bestTurns)))
+  document
+    .querySelectorAll('.best [data-t="pts"]')
+    .forEach((el) => (el.textContent = labels.pointUnit(best)))
   if (result && result.spins < bestTurns) $('#turnRecord').hidden = true
   if (result && result.score < best) $('#record').hidden = true
 }
@@ -78,7 +82,7 @@ window.addEventListener('storage', (e) => {
 })
 renderBest()
 export function started() {
-  attempt = begin(name.value,config.api,countStart)
+  attempt = begin(name.value, config.api, countStart)
 }
 export function reset() {
   version++
@@ -190,7 +194,7 @@ const resultShare = $('#result .share')
 async function prepareCard(end, play) {
   resultShare.disabled = true
   try {
-    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
     if (play !== version) return
     const blob = await scoreCard(end, labels, config.gameUrl)
     if (!blob || play !== version) return

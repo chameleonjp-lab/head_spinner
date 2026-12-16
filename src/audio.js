@@ -106,7 +106,9 @@ let cue, cueGain, prepared
 export function prepareCue(tier) {
   prepared = null
   if (!ctx || !audible()) return
-  try { prepared = {tier, buffer:renderCue(ctx,tier)} } catch {}
+  try {
+    prepared = { tier, buffer: renderCue(ctx, tier) }
+  } catch {}
 }
 export function playCue(tier) {
   if (!audible() || ctx?.state !== 'running') return
@@ -116,7 +118,7 @@ export function playCue(tier) {
     cue = ctx.createBufferSource()
     cue.buffer = prepared.buffer
     cueGain = ctx.createGain()
-    cueGain.gain.value = volume.value * .008
+    cueGain.gain.value = volume.value * 0.008
     cue.connect(cueGain).connect(ctx.destination)
     cue.start()
   } catch {}
@@ -279,7 +281,7 @@ function settings() {
     detach(music)
     cancelLoad(music)
   } else {
-    if (cueGain) cueGain.gain.value = volume.value * .008
+    if (cueGain) cueGain.gain.value = volume.value * 0.008
     if (music?.node) music.gain.gain.value = volume.value * 0.004
     recover()
   }

@@ -7,9 +7,9 @@ import { tier } from './result.js'
 let portrait
 export async function scoreCard(end, labels, url) {
   const { score, spins } = end
-  const render = await (portrait ??= stage(document.createElement('canvas'), 640))
   let dancer
   try {
+    const render = await (portrait ??= stage(document.createElement('canvas'), 640))
     dancer = render(null, 0, 0, false, true, victoryPose(tier(end)))
   } catch (error) {
     portrait = null
@@ -72,7 +72,14 @@ export async function scoreCard(end, labels, url) {
   g.restore()
   text(labels.spinUnit(spins), 'bold 28px sans-serif', '#b2c8cc', 71, 213, 250)
   text(String(spins), '185px Anton, sans-serif', lime, 62, 399, 500)
-  text(score + ' ' + labels.pointUnit(score), 'bold 44px system-ui, sans-serif', white, 70, 479, 500)
+  text(
+    score + ' ' + labels.pointUnit(score),
+    'bold 44px system-ui, sans-serif',
+    white,
+    70,
+    479,
+    500,
+  )
   text(url.replace(/^https:\/\//, ''), 'bold 26px sans-serif', '#b2c8cc', 71, 568, 489)
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
 }

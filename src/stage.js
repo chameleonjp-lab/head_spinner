@@ -1,4 +1,5 @@
 import { venue, palette, venueIndex } from './venue.js'
+import { finishPose } from './choreography.js'
 import { pose } from './pose.js'
 import { dancer } from './model.js'
 import { lighting } from './light.js'
@@ -34,17 +35,18 @@ async function loadModel() {
   // FNV-1a of the shipped head.bin, including positions and colors.
   const hash = new Uint8Array(bytes).reduce((a, b) => Math.imul(a ^ b, 16777619), 2166136261)
   if (hash >>> 0 !== 424038383) throw Error('corrupt')
-  return dancer(bytes)
+  return bytes
 }
-export async function stage(canvas) {
+let modelBytes
+export async function stage(canvas, portrait = false) {
   const gl = canvas.getContext('webgl2', {
     alpha: true,
     antialias: true,
     preserveDrawingBuffer: false,
   })
   if (!gl) throw Error('unsupported')
-  const model = await loadModel()
-  const background = canvas.parentElement.querySelector('#venue')
+  const model = dancer(await (modelBytes ??= loadModel()))
+  const background = canvas.parentElement?.querySelector('#venue')
   const room = background ? venue(background) : null
   const { program, draw } = lighting(gl)
   const rim = gl.getUniformLocation(program, 'rim')
@@ -72,10 +74,10 @@ export async function stage(canvas) {
     direct = false
   let initialized = false,
     parity = 0
-  return (round, time, drag, home, finalFrame = false) => {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight,
-      dpr = Math.min(2, devicePixelRatio)
+  return (round, time, drag, home, finalFrame = false, still) => {
+    const w = portrait || canvas.clientWidth,
+      h = portrait || canvas.clientHeight,
+      dpr = portrait ? 1 : Math.min(2, devicePixelRatio)
     if (gl.isContextLost() || !w || !h) throw Error('WebGL2')
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr)
@@ -84,9 +86,26 @@ export async function stage(canvas) {
     // WPE can retain a tiny native viewport after a screenshot even when VIEWPORT reads correctly.
     // Alternate symmetric overscan to invalidate it, compensating in the projection below.
     parity = 1 - parity
-    const pixels = Math.min(w / (home ? 186 : 226), h / (home ? 197 : 219))
-    const p = pose(round, time, drag, home)
+    let pixels = Math.min(w / (home ? 186 : 226), h / (home ? 197 : 219))
+    let p = still ?? pose(round, time, drag, home)
+    if (round?.end?.reason === 'time' && time > round.time + 1) {
+      const t = Math.min(5,time - round.time)
+      p = finishPose(p,t,round.end.spins,matchMedia('(prefers-reduced-motion: reduce)').matches)
+      pixels *= 1 - .24 * Math.min(1,t-1) - .12 * Math.max(0, Math.min(1, t-3.65))
+    }
     const { vertices, indices, gloss, printUV, shadowIndices } = model(p)
+    let origin = -0.76
+    if (portrait) {
+      let x = 0, low = Infinity, high = -Infinity
+      for (let i = 0; i < vertices.length; i += 9) {
+        x = Math.max(x, Math.abs(vertices[i]))
+        const y = vertices[i+1] - .145 * vertices[i+2]
+        low = Math.min(low,y)
+        high = Math.max(high,y)
+      }
+      pixels = Math.min(w*.47/x, h*.86/(high-low))
+      origin = -.82 - 2*low*pixels/h
+    }
     if (!initialized) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, coarse)
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shadowIndices, gl.STATIC_DRAW)
@@ -110,7 +129,7 @@ export async function stage(canvas) {
       (((2 * pixels) / w) * canvas.width) / (canvas.width + 2 * parity),
       (2 * pixels) / h,
     )
-    gl.uniform1f(base, -0.76)
+    gl.uniform1f(base, origin)
     if (!round) {
       slowFrames = 0
       direct = false
@@ -138,12 +157,14 @@ export async function stage(canvas) {
       coarse,
       shadowIndices.length,
       direct,
+      portrait,
     )
     // WebGL can signal a failed draw without throwing or losing the context.
     // Read sticky errors at the two commit points, avoiding a sync on every frame.
     if (gl.isContextLost() || ((!initialized || finalFrame) && gl.getError() !== gl.NO_ERROR))
       throw Error('WebGL2')
     initialized = true
+    if (portrait) return canvas
     const parts = [p.root, p.waist, ...p.limbs.flatMap((l) => [l.wrist, l.ankle])]
     parts.forEach(([x, y, z], i) => {
       const height = Math.max(0, y - (i === 0 ? 10 : i % 2 ? 9 : 3))

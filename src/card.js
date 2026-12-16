@@ -1,20 +1,20 @@
-// Read the WebGL buffer once, immediately after the ready pose is drawn.
-// No persistent WebGL back buffer or per-frame readback is required.
-let dancer
-export function captureDancer(canvas) {
-  dancer = null
-  try {
-    const frame = document.createElement('canvas')
-    frame.width = canvas.width
-    frame.height = canvas.height
-    frame.getContext('2d').drawImage(canvas, 0, 0)
-    dancer = frame
-  } catch {
-    // Keep the score shareable even if copying the WebGL buffer fails.
-  }
-}
+import { victoryPose } from './choreography.js'
+import { stage } from './stage.js'
+import { tier } from './result.js'
 
-export function scoreCard({ score, spins }, labels, url) {
+// One detached drawing surface. Copy synchronously after drawing, before
+// yielding to PNG encoding, so concurrent cards cannot exchange frames.
+let portrait
+export async function scoreCard(end, labels, url) {
+  const { score, spins } = end
+  const render = await (portrait ??= stage(document.createElement('canvas'), 640))
+  let dancer
+  try {
+    dancer = render(null, 0, 0, false, true, victoryPose(tier(end)))
+  } catch (error) {
+    portrait = null
+    throw error
+  }
   const canvas = document.createElement('canvas')
   canvas.width = 1200
   canvas.height = 630
@@ -27,7 +27,7 @@ export function scoreCard({ score, spins }, labels, url) {
   glow.addColorStop(1, '#0c131a')
   g.fillStyle = glow
   g.fillRect(0, 0, 1200, 630)
-  const x = dancer ? 875 : 916
+  const x = 880
   g.save()
   g.translate(x, 320)
   g.rotate(-0.28)
@@ -59,11 +59,7 @@ export function scoreCard({ score, spins }, labels, url) {
     g.lineTo(x + (r + 15) * Math.cos(a), y - (i % 22))
     g.stroke()
   }
-  if (dancer) {
-    const scale = 680 / dancer.height
-    const w = dancer.width * scale
-    g.drawImage(dancer, x - w / 2, 541 - 0.88 * 680, w, 680)
-  }
+  g.drawImage(dancer, x - 300, 0, 600, 600)
   function text(value, font, color, left, baseline, maxWidth) {
     g.font = font
     g.fillStyle = color
@@ -74,9 +70,9 @@ export function scoreCard({ score, spins }, labels, url) {
   text('HEAD', '66px Anton, sans-serif', white, 65, 115, 148)
   text('SPINNER', '66px Anton, sans-serif', lime, 223, 115, 242)
   g.restore()
-  text(labels.unit, 'bold 28px sans-serif', '#b2c8cc', 71, 213, 250)
+  text(labels.spinUnit(spins), 'bold 28px sans-serif', '#b2c8cc', 71, 213, 250)
   text(String(spins), '185px Anton, sans-serif', lime, 62, 399, 500)
-  text(score + ' ' + labels.pts, 'bold 44px system-ui, sans-serif', white, 70, 479, 500)
+  text(score + ' ' + labels.pointUnit(score), 'bold 44px system-ui, sans-serif', white, 70, 479, 500)
   text(url.replace(/^https:\/\//, ''), 'bold 26px sans-serif', '#b2c8cc', 71, 568, 489)
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
 }

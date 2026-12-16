@@ -13,7 +13,7 @@ for (const [id, labels] of Object.entries(languages)) {
   const intent = new URL(shareUrl(text, url))
   assert.equal(intent.searchParams.get('url'), url)
   assert.equal(intent.searchParams.get('text'), text)
-  assert(text.includes('17 ' + labels.pts) && text.includes('3 ' + labels.unit))
+  assert(text.includes('17 ' + labels.pts) && text.includes('3 ' + (id === 'ru' ? 'оборота' : labels.unit)))
   assert(!shareText(labels, null).includes('17'))
 }
 assert.equal(locale('ja', ['en']), 'ja')

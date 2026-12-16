@@ -666,7 +666,7 @@ main:has(#game:not([hidden])) #storageWarning {
   font-size: 22px;
 }
 #resultSpins {
-  display: block;
+  flex: none;
   font: min(32vw, 17dvh, 149px) / 1.12 Anton;
 }
 .finalScore {
@@ -740,3 +740,42 @@ dialog a {
 dialog textarea {
   min-height: 6em;
 }
+#result .finalTurns {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+#result .finalTurns span { flex: none; }
+#mark.retry, #mark.missed {
+  background: radial-gradient(circle, #630719 35%, #b81e35 80%);
+  box-shadow: inset 0 0 0 3px #fff0ec, inset 0 0 14px #42000d, 0 5px #470514, 0 0 24px #ff344c;
+}
+#mark:is(.retry,.missed) div {
+  background: radial-gradient(circle at 45% 25%, #ffb3a2, #ff3d4d 55%, #d30b28);
+  box-shadow: inset 0 0 0 2px #fff0ea, 0 0 15px #ff7370;
+}
+#mark:is(.retry,.missed)::before {
+  background: repeating-conic-gradient(#560719 0deg 26deg, #ef7380 26deg 30deg);
+}
+#mark:is(.retry,.missed)::after {
+  background: conic-gradient(#ffd0cb var(--arc), transparent 0);
+}
+#mark.retry div::before { color: #41000b; }
+#mark.missed { pointer-events: none; }
+#mark.missed div::before {
+  content: '×';
+  background: none;
+  box-shadow: none;
+  width: auto;
+  height: auto;
+  font: 900 34px/1 system-ui;
+  color: #41000b;
+}
+#judge[data-grade]:not([data-grade='']) {
+  font-size: min(9vw, 4.9dvh, 42px);
+  line-height: 1.36;
+  white-space: nowrap;
+}
+:lang(th) #judge[data-grade]:not([data-grade='']) { font-size: min(8vw,4dvh); }

@@ -202,7 +202,7 @@ async function run(engine) {
         fire(72, 'pointerup', a)
       })
       await ev(60)
-      assert(!['Bad!', 'Great!', 'Nice!'].includes(await text('#judge')))
+      assert(!['バッド！', 'グレイト！', 'ナイス！'].includes(await text('#judge')))
       const frozen = await p.getAttribute('#mark', 'style')
       await p.evaluate(() => {
         Object.defineProperty(document, 'hidden', { configurable: true, value: true })
@@ -234,10 +234,10 @@ async function run(engine) {
       await press('#resume')
       assert.equal(await p.getAttribute('#mark', 'style'), frozen)
       await hit(60)
-      assert.equal(await text('#judge'), 'Bad!')
+      assert.equal(await text('#judge'), 'バッド！')
     }
     await hit(width === 390 ? 34 : 0)
-    assert.equal(await text('#judge'), width === 390 ? 'Nice!' : 'Great!')
+    assert.equal(await text('#judge'), width === 390 ? 'ナイス！' : width === 320 ? 'Klasse!' : 'グレイト！')
     if (main) await snap('great')
     await ev(1850)
     await ev(1550)

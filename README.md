@@ -36,7 +36,7 @@
 
 [ヘッドスピナーを開く](https://chameleonjp.com/head_spinner/)
 
-公開先とXの共有先をこのアドレスに統一しています。実験場の集計やランキングは未接続です。
+公開先とXの共有先をこのアドレスに統一しています。ランキングは未接続です。開始回数のみを端末に控えます。[非掲載での集計案と検査資料](docs/finale/)を参照してください。共通側の受付は本番未接続です。
 
 `main` の更新時に「Verify Head Spinner」がテストします。合格した版を[新ドメインの配信処理](https://github.com/chameleonjp-lab/chameleonjp-home-pages/actions)が定期的に確認し、自動で反映します。配信したコミットは [release.json](https://chameleonjp.com/head_spinner/release.json) で確認できます。このリポジトリ単独では Pages にデプロイしません。
 

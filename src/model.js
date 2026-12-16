@@ -375,13 +375,13 @@ export function dancer(buffer) {
     // share a support plane 3 cm below the wrist when the hand is open.
     oval(o, x, y, z, 2.98, 2.7, 3.5, skin)
     oval(at(o, x, y, z, 0, -0.24, 4.9), x, y, z, 4.55, 2.76, 5.95, skin)
-    oval(at(o, x, y, z, -2.3 * s, -1.1, 4), x, y, z, 2.45, 1.9, 4.6, skin)
+    oval(at(o, x, y, z, 2.3 * s, -1.1, 4), x, y, z, 2.45, 1.9, 4.6, skin)
     for (let j = 0; j < 4; j++) {
-      const k = (j - 1.5) * s
-      const len = [7.4, 8.3, 7.8, 6.25][j]
+      const k = (1.5 - j) * s
+      const len = [7.6, 8.4, 7.7, 6.1][j]
       const base = at(o, x, y, z, k * 2.06, 0, 8.0 - Math.abs(k) * 0.45)
       const load = 1 - smooth((o[1] - 3) / 12)
-      const finger = unit(add(z, x, k * (0.055 + 0.21 * load)))
+      const finger = unit(add(z, x, k * (0.055 + 0.13 * load)))
       const lateral = cross(y, finger)
       surface(8, 8, (i, h) => {
         // Uncurl from the knuckles as the heel of the hand takes weight.
@@ -403,10 +403,10 @@ export function dancer(buffer) {
       })
     }
     oval(
-      at(o, x, y, z, -4.9 * s, -1.5, 6.3),
+      at(o, x, y, z, 4.9 * s, -1.5, 6.3),
       x,
       y,
-      unit(add(z, x, -s * 0.85)),
+      unit(add(z, x, s * 0.85)),
       1.45,
       1.5,
       5.5,
@@ -616,10 +616,10 @@ export function dancer(buffer) {
     v = 0
     finish = 117
     face(p)
-    {
+    if (p.freeHead !== 1) {
       let low = Infinity
       for (let i = count * 9 + 1; i < v * 9; i += 9) low = Math.min(low, data[i])
-      for (let i = 1; i < v * 9; i += 9) data[i] -= low - (p.root[1] - 10)
+      for (let i = 1; i < v * 9; i += 9) data[i] -= (low - (p.root[1] - 10)) * (1 - (p.freeHead ?? 0))
     }
     // In a deep fold the back of the trousers follows the pelvis. Keep the
     // shared inner seam tucked into the seat instead of stretching it upward.

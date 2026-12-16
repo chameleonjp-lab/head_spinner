@@ -1,0 +1,158 @@
+diff --git a/docs/chameleonjp-lab/sql/unlisted-play-batch-v1.sql b/docs/chameleonjp-lab/sql/unlisted-play-batch-v1.sql
+new file mode 100644
+index 0000000..ee8acc8
+--- /dev/null
++++ b/docs/chameleonjp-lab/sql/unlisted-play-batch-v1.sql
+@@ -0,0 +1,123 @@
++-- Candidate only; apply only after reviewing the isolated test and activation order.
++BEGIN;
++
++create table private.unlisted_batch_modes_v1 (
++  game_slug text primary key check (game_slug = 'head_spinner'),
++  first_play_day date not null default ((statement_timestamp() at time zone 'Asia/Tokyo')::date),
++  accepting boolean not null default false
++);
++create table private.unlisted_batch_highwater_v1 (
++  game_slug text not null references private.unlisted_batch_modes_v1(game_slug),
++  play_day date not null,
++  producer_id uuid not null,
++  accepted_total bigint not null check (accepted_total between 1 and 2147483647),
++  primary key(game_slug, play_day, producer_id)
++);
++create table private.unlisted_batch_days_v1 (
++  game_slug text not null references private.unlisted_batch_modes_v1(game_slug),
++  play_day date not null,
++  play_count bigint not null check (play_count > 0),
++  primary key(game_slug, play_day)
++);
++create table private.unlisted_batch_admission_v1 (
++  game_slug text primary key references private.unlisted_batch_modes_v1(game_slug),
++  minute_start timestamptz not null,
++  credit_used integer not null check (credit_used between 1 and 120)
++);
++alter table private.unlisted_batch_modes_v1 enable row level security;
++alter table private.unlisted_batch_highwater_v1 enable row level security;
++alter table private.unlisted_batch_days_v1 enable row level security;
++alter table private.unlisted_batch_admission_v1 enable row level security;
++revoke all on private.unlisted_batch_modes_v1, private.unlisted_batch_highwater_v1,
++  private.unlisted_batch_days_v1, private.unlisted_batch_admission_v1 from public, anon, authenticated, service_role;
++
++create function public.unlisted_play_batch_v1(p_producer_id uuid, p_game_slug text, p_play_day date, p_total bigint)
++returns jsonb
++language plpgsql security definer
++set search_path = ''
++set lock_timeout = '100ms'
++as $function$
++declare
++  v_today date := (statement_timestamp() at time zone 'Asia/Tokyo')::date;
++  v_minute timestamptz;
++  v_previous_minute timestamptz;
++  v_first_day date;
++  v_old bigint;
++  v_used integer;
++  v_delta integer;
++  v_accepted bigint;
++begin
++  if p_producer_id is null or p_producer_id::text !~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
++     or p_game_slug is null or length(p_game_slug) > 80 or p_game_slug !~ '^[a-z0-9][a-z0-9_-]*$'
++     or p_play_day is null or not isfinite(p_play_day) or p_total is null or p_total not between 1 and 2147483647 then
++    return jsonb_build_object('status', 'invalid', 'reason', 'invalid_input', 'accepted_total', null, 'retry_after_seconds', null);
++  end if;
++  select m.first_play_day into v_first_day from private.unlisted_batch_modes_v1 m
++  where m.game_slug = p_game_slug and m.accepting;
++  if not found then
++    return jsonb_build_object('status', 'disabled', 'accepted_total', null, 'retry_after_seconds', 60);
++  end if;
++  if p_play_day < v_first_day then
++    -- Keep a diagnostic, but do not credit dates before the agreed cutover.
++    return jsonb_build_object('status', 'invalid', 'reason', 'day_before_rollout', 'accepted_total', null, 'retry_after_seconds', null);
++  end if;
++  if p_play_day > v_today then
++    -- A browser a few seconds ahead near JST midnight must not lose its
++    -- whole producer/day backlog. No counters are changed before retry.
++    if p_play_day > v_today + 1 then
++      return jsonb_build_object('status','retry','reason','clock_skew','accepted_total',null,'retry_after_seconds',480);
++    end if;
++    return jsonb_build_object('status','retry','reason','day_pending','accepted_total',null,
++      'retry_after_seconds',least(480,greatest(1,ceil(extract(epoch from (((v_today+1)::timestamp at time zone 'Asia/Tokyo')-statement_timestamp())))))::integer);
++  end if;
++  select h.accepted_total into v_old from private.unlisted_batch_highwater_v1 h
++  where h.game_slug = p_game_slug and h.play_day = p_play_day and h.producer_id = p_producer_id;
++  if v_old is not null and p_total <= v_old then
++    return jsonb_build_object('status', 'accepted', 'accepted_total', v_old, 'retry_after_seconds', null);
++  end if;
++  if not pg_try_advisory_xact_lock(hashtextextended('unlisted-batch-v1:' || p_game_slug, 0)) then
++    return jsonb_build_object('status', 'retry', 'accepted_total', null, 'retry_after_seconds', 2);
++  end if;
++  -- Re-read after locking, including the owner's reversible activation flag.
++  select m.first_play_day into v_first_day from private.unlisted_batch_modes_v1 m
++  where m.game_slug = p_game_slug and m.accepting;
++  if not found then
++    return jsonb_build_object('status', 'disabled', 'accepted_total', null, 'retry_after_seconds', 60);
++  end if;
++  select h.accepted_total into v_old from private.unlisted_batch_highwater_v1 h
++  where h.game_slug = p_game_slug and h.play_day = p_play_day and h.producer_id = p_producer_id;
++  v_old := coalesce(v_old, 0);
++  if p_total <= v_old then
++    return jsonb_build_object('status', 'accepted', 'accepted_total', v_old, 'retry_after_seconds', null);
++  end if;
++  select a.minute_start, a.credit_used into v_previous_minute, v_used
++  from private.unlisted_batch_admission_v1 a where a.game_slug = p_game_slug;
++  v_minute := greatest(date_trunc('minute', clock_timestamp()), v_previous_minute);
++  v_used := case when v_previous_minute = v_minute then coalesce(v_used, 0) else 0 end;
++  if v_used >= 120 then
++    return jsonb_build_object('status', 'retry', 'accepted_total', v_old, 'retry_after_seconds', 60);
++  end if;
++  -- Pilot budgets: partial acknowledgement is durable, and the client retains the rest.
++  v_delta := least(p_total - v_old, 30, 120 - v_used)::integer;
++  v_accepted := v_old + v_delta;
++  insert into private.unlisted_batch_admission_v1 (game_slug, minute_start, credit_used)
++    values (p_game_slug, v_minute, v_used + v_delta)
++    on conflict (game_slug) do update set minute_start = excluded.minute_start, credit_used = excluded.credit_used;
++  insert into private.unlisted_batch_highwater_v1 (game_slug, play_day, producer_id, accepted_total)
++    values (p_game_slug, p_play_day, p_producer_id, v_accepted)
++    on conflict (game_slug, play_day, producer_id) do update set accepted_total = excluded.accepted_total;
++  insert into private.unlisted_batch_days_v1 as d(game_slug, play_day, play_count)
++    values (p_game_slug, p_play_day, v_delta)
++    on conflict (game_slug, play_day) do update set play_count = d.play_count + excluded.play_count;
++  return jsonb_build_object('status', 'accepted', 'accepted_total', v_accepted,
++    'retry_after_seconds', case when v_accepted < p_total then 60 else null end);
++exception when lock_not_available or serialization_failure or deadlock_detected then
++  -- This exception block rolls back every high-water/admission/aggregate update together.
++  return jsonb_build_object('status', 'retry', 'accepted_total', null, 'retry_after_seconds', 2);
++end;
++$function$;
++revoke all on function public.unlisted_play_batch_v1(uuid,text,date,bigint) from public, anon, authenticated, service_role;
++grant execute on function public.unlisted_play_batch_v1(uuid,text,date,bigint) to anon;
++
++-- No activation and no public catalog rows. Owner opts in separately.
++COMMIT;
+diff --git a/play-start-batch.mjs b/play-start-batch.mjs
+index e80c699..36346b1 100644
+--- a/play-start-batch.mjs
++++ b/play-start-batch.mjs
+@@ -271,7 +271,10 @@ export function startPlayBatchInBrowser({window, endpoint, publishableKey, repor
+   const store = createIndexedPlayOutbox({indexedDB:window.indexedDB, uuid});
+   const batch = createPlayBatchSender({
+     store, uuid, online:() => window.navigator.onLine, report,
+-    send:row => sendCumulativePlay({fetch:window.fetch.bind(window),endpoint,publishableKey},row),
++    send:row => sendCumulativePlay({
++      fetch:window.fetch.bind(window),publishableKey,
++      endpoint:row.slug==='head_spinner' ? new URL('unlisted_play_batch_v1',endpoint).href : endpoint,
++    },row),
+   });
+   const pump = window.setInterval(() => void batch.flush(), 3_000);
+   const onOpen = () => void batch.flush();
+diff --git a/play-start.js b/play-start.js
+index a8f9b95..71fc407 100644
+--- a/play-start.js
++++ b/play-start.js
+@@ -10,7 +10,7 @@ const officialOrigin = 'https://chameleonjp-lab.github.io';
+ const officialOrigins = new Set([officialOrigin, 'https://chameleonjp.com']);
+ // Every game is off until its actual start hooks, mode mapping, receipts and the
+ // accepting receiver have been proved. Existing V1 receipts never move to V2.
+-const BATCH_MODES = Object.freeze({});
++const BATCH_MODES = Object.freeze({head_spinner:['default']});
+ const legacy = new Map();
+ const ingress = new Map();
+ const saved = new Set();

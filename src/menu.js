@@ -1,3 +1,4 @@
+import { countStart } from './starts.js'
 import { config, begin, leaders, load, save, updateBest, shareText, shareUrl } from './services.js'
 import { scoreCard } from './card.js'
 import { languages, locale } from './i18n.js'
@@ -23,15 +24,16 @@ function localize() {
   document.documentElement.lang = language.value
   document.title = $('#title').textContent = labels.title
   document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = labels[el.dataset.t]))
+  language.setAttribute('aria-label', labels.selector)
   name.placeholder = labels.name
   name.setAttribute('aria-label', labels.name)
   $('#mute').setAttribute('aria-label', labels.mute)
   $('#volume').setAttribute('aria-label', labels.volume)
   if (!config.api) {
-    $('small[data-t="privacy"]').textContent = labels.anonymous
+    $('small[data-t="privacy"]').textContent = labels.notice
     document.querySelectorAll('.rank').forEach((el) => (el.hidden = true))
   }
-  if (result) renderBest()
+  renderBest()
 }
 for (const [key, l] of Object.entries(languages)) language.add(new Option(l.language, key))
 language.value = locale(load('language', ''), navigator.languages)
@@ -45,6 +47,8 @@ name.oninput = () => save('name', name.value)
 function renderBest() {
   document.querySelectorAll('.bestTurns').forEach((el) => (el.textContent = bestTurns))
   document.querySelectorAll('.best strong').forEach((el) => (el.textContent = best))
+  document.querySelectorAll('.best [data-t="unit"]').forEach(el => el.textContent = labels.spinUnit(bestTurns))
+  document.querySelectorAll('.best [data-t="pts"]').forEach(el => el.textContent = labels.pointUnit(best))
   if (result && result.spins < bestTurns) $('#turnRecord').hidden = true
   if (result && result.score < best) $('#record').hidden = true
 }
@@ -74,7 +78,7 @@ window.addEventListener('storage', (e) => {
 })
 renderBest()
 export function started() {
-  attempt = begin(name.value)
+  attempt = begin(name.value,config.api,countStart)
 }
 export function reset() {
   version++
@@ -186,6 +190,8 @@ const resultShare = $('#result .share')
 async function prepareCard(end, play) {
   resultShare.disabled = true
   try {
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
+    if (play !== version) return
     const blob = await scoreCard(end, labels, config.gameUrl)
     if (!blob || play !== version) return
     imageUrl = URL.createObjectURL(blob)

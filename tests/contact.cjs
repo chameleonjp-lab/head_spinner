@@ -54,6 +54,11 @@ async function test(engine) {
         })
       const el = (id) => document.getElementById(id)
       const fire = (type, time, x, y, id = 'arena', pointerId = 1, isPrimary = true) => {
+        if (id === 'boost') {
+          const b = el(id).getBoundingClientRect()
+          x = b.left + b.width / 2
+          y = b.top + b.height / 2
+        }
         const e = new PointerEvent('pointer' + type, {
           pointerId,
           isPrimary,
@@ -228,7 +233,7 @@ async function test(engine) {
         assert.equal(row.boosts, 1)
         assert.equal(row.tones.split(' ').filter((t) => t === 'boost').length, 1)
       } else if (['exact', 'late', 'exactInput', 'lateInput', 'miss'].includes(row.scenario)) {
-        assert.equal(row.word, 'Bad!')
+        assert.equal(row.word, '') // provisional fall: no Bad until D+450
         assert(row.end && row.bad === 1)
         assert.equal(row.tones.split(' ').filter((t) => t === 'bad').length, 1)
         assert.equal(row.tones.split(' ').filter((t) => t === 'end').length, 1)

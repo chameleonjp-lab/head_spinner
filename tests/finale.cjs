@@ -66,6 +66,7 @@ async function run() {
       start=ms
       delta(1210)
       contact(ms,{action:'tap',pointerId:1,x:0,y:0})
+      balanceFinger=undefined // simulate the release before displaying retry
       frame()
     }
   `,

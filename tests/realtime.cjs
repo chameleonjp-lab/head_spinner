@@ -158,7 +158,7 @@ async function run(engine, base) {
         const timer = setInterval(() => {
           for (const type of ['pointerdown', 'pointerup'])
             pad.dispatchEvent(
-              new PointerEvent(type, { pointerId: 92, bubbles: true, isPrimary: true }),
+              new PointerEvent(type, { pointerId: 92, clientX: 201, clientY: 810, bubbles: true, isPrimary: true }),
             )
           if (++n === 6) {
             clearInterval(timer)

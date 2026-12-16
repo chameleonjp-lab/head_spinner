@@ -21,7 +21,7 @@ ffmpeg -loglevel error -y \
 extract() {
   ffmpeg -loglevel error -y -i "$out/calls.mp4" -ss "$2" -t "$3" -vn -ar 24000 -ac 1 "assets/voice/$1.wav"
 }
-extract great 0 0.53
+bash tools/great.sh
 extract NICE 1 0.54
 extract bad 2 0.41
 montage "$g"/chromium{0,50,100,150,200,250,300,350,400}.png -tile 3x -geometry +3+3 -background '#10161b' -quality 90 "$out/venues.jpg"

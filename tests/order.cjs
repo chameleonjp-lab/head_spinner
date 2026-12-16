@@ -191,9 +191,9 @@ async function run(engine) {
         continue
       }
       const early = trace.filter((x) => x.t < 3000)
-      assert(early.every((x) => x.word !== 'Bad!' && !/bad|end/.test(x.tones) && x.boost))
+      assert(early.every((x) => x.word !== 'バッド！' && !/bad|end/.test(x.tones) && x.boost))
       assert(early.slice(0, -1).every((x) => x.mark))
-      assert.equal(early.at(-1).word, 'Great!')
+      assert.equal(early.at(-1).word, 'グレイト！')
       assert.equal(early.at(-1).tones, 'start tilt great')
       assert.deepEqual(counts, { great: 1, NICE: 0, bad: 1 })
       if (!name.startsWith('resize')) assert.equal(score, 1287)
@@ -203,11 +203,11 @@ async function run(engine) {
       assert.equal(trace[0].deadline, trace[1].deadline)
     }
     for (const i of [12, 14]) assert.equal(rows[i].trace[1].turns, rows[i + 1].trace[1].turns)
-    assert(rows[16].trace.slice(1, 6).every((x) => x.word === 'Bad!'))
+    assert(rows[16].trace.slice(1, 6).every((x) => x.word === 'バッド！'))
     assert.equal(rows[16].trace.at(-1).tones, 'start tilt bad end')
     assert(rows[17].aborted)
     assert.equal(rows[17].trace.at(-1).writes, 1)
-    assert.equal(rows[19].trace[2].word, 'Bad!')
+    assert.equal(rows[19].trace[2].word, 'バッド！')
     assert.equal(rows[19].trace[2].tones, 'start tilt bad')
     assert.equal(rows[19].trace[3].tones, 'start tilt bad end')
     assert.deepEqual(rows[18], { name: 'closed', score: 562, closed: true, writes: 1 })

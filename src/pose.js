@@ -14,7 +14,7 @@ export function smooth(t) {
   return t * t * (3 - 2 * t)
 }
 export const up = [0, 1, 0]
-function axes(angle, lean) {
+export function axes(angle, lean) {
   const x = [cos(lean), -sin(lean), 0]
   return {
     right: add(scale(x, cos(angle)), [0, 0, -sin(angle)]),
@@ -23,7 +23,7 @@ function axes(angle, lean) {
   }
 }
 // Fold in the dancer’s sagittal plane, whatever the final heading.
-function pitchFrame(frame, angle) {
+export function pitchFrame(frame, angle) {
   const { right, axis, front } = frame
   return {
     right,
@@ -32,13 +32,13 @@ function pitchFrame(frame, angle) {
   }
 }
 // Elbow pole is behind and outside the chest. Solve a fixed-length two-link arm.
-function elbow(a, b, pole) {
+export function jointAt(a, b, pole, upper = 31, lower = 27) {
   const d = sub(b, a),
     length = Math.hypot(...d),
     line = unit(d)
-  const along = (31 * 31 - 27 * 27 + length * length) / (2 * length)
+  const along = (upper * upper - lower * lower + length * length) / (2 * length)
   const normal = unit(add(pole, line, -dot(line, pole)))
-  return add(add(a, line, along), normal, Math.sqrt(Math.max(0, 31 * 31 - along * along)))
+  return add(add(a, line, along), normal, Math.sqrt(Math.max(0, upper * upper - along * along)))
 }
 export function pose(r, time, drag = 0, home = false) {
   const t = r?.time ?? 0,
@@ -147,14 +147,18 @@ export function pose(r, time, drag = 0, home = false) {
     // The hands stay on their anatomical sides even in profile.
     const behind = fall && lead ? smooth((-side * sin(stopYaw) - 0.3) / 0.55) : 0
     const palm = add(
-      scale(plant.right, sign * (30 + 12 * ready)),
+      scale(plant.right, sign * (30 + 6 * ready)),
       plant.front,
-      18 - 6 * ready - 34 * behind,
+      18 + 17 * ready - 34 * behind,
     )
     palm[1] = 3
     const wrist = mix(palm, free, spread)
-    const joint = elbow(shoulder, wrist, add(out, chest.front, -0.85 - 0.68 * ready))
-    const fan = 0.28 + 0.75 * behind * catchHand
+    // Draw the elbow back and up while loaded. Keep the palm under
+    // the forearm, then ease back into the original airborne pole.
+    const loaded = ready * (1 - lift)
+    const pole = add(add(out, chest.front, -0.85 - 0.72 * loaded), up, 1.65 * loaded)
+    const joint = jointAt(shoulder, wrist, pole)
+    const fan = 0.28 - 0.19 * loaded + 0.75 * behind * catchHand
     const fingers = unit([
       sin(shoulderYaw) + sign * fan * cos(shoulderYaw),
       spread * (0.25 + pull),

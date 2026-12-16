@@ -1,3 +1,4 @@
+import { renderCue } from './fanfare.js'
 import { load, save } from './services.js'
 const tones = {
   start: [185, 740, 0.22],
@@ -101,7 +102,31 @@ function stop(node) {
     node.stop()
   } catch {}
 }
+let cue, cueGain, prepared
+export function prepareCue(tier) {
+  prepared = null
+  if (!ctx || !audible()) return
+  try {
+    prepared = { tier, buffer: renderCue(ctx, tier) }
+  } catch {}
+}
+export function playCue(tier) {
+  if (!audible() || ctx?.state !== 'running') return
+  try {
+    if (prepared?.tier !== tier) prepareCue(tier)
+    if (!prepared) return
+    cue = ctx.createBufferSource()
+    cue.buffer = prepared.buffer
+    cueGain = ctx.createGain()
+    cueGain.gain.value = volume.value * 0.008
+    cue.connect(cueGain).connect(ctx.destination)
+    cue.start()
+  } catch {}
+}
 export function silence() {
+  stop(cue)
+  cueGain?.disconnect()
+  cue = cueGain = null
   stop(voice)
   stop(effect)
   voice = effect = null
@@ -256,6 +281,7 @@ function settings() {
     detach(music)
     cancelLoad(music)
   } else {
+    if (cueGain) cueGain.gain.value = volume.value * 0.008
     if (music?.node) music.gain.gain.value = volume.value * 0.004
     recover()
   }

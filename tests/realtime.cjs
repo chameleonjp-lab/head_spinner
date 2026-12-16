@@ -47,7 +47,7 @@ async function run(engine, base) {
         true,
       )
       new MutationObserver(() => {
-        if (hit && document.querySelector('#judge')?.textContent === 'Great!') {
+        if (hit && document.querySelector('#judge')?.textContent === 'グレイト！') {
           data.judgment.push(performance.now() - hit)
           hit = null
         }

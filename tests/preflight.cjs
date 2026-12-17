@@ -15,7 +15,7 @@ async function run() {
       if (u.origin !== base) { external.push(u.hostname); return r.abort() }
       if (u.pathname === '/src/trivia/ja.json' && !triviaRequests++) return r.abort()
       if (u.pathname === '/src/app.js') return r.fulfill({contentType:'text/javascript',body:
-        fs.readFileSync('src/app.js','utf8').replaceAll('requestAnimationFrame(frame)','window.tick=frame')+
+        fs.readFileSync('src/app.js','utf8')+
         `window.demo=score=>{reset();started();round={end:{spins:6,score}};result()};window.screenForTest=show`})
       if (u.pathname === '/src/starts.js') return r.fulfill({contentType:'text/javascript',body:
         'window.ids=[];export function countStart(id){ids.push(id)}'})
@@ -92,6 +92,23 @@ async function run() {
       assert.equal(await p.evaluate(()=>document.querySelector('dialog img').naturalWidth),1200)
       await p.click('dialog > button')
     }
+    // A valid callback can arrive just after four seconds on loaded browsers.
+    // The same PNG must remain available without a manual retry.
+    await p.evaluate(()=>{
+      HTMLCanvasElement.prototype.toBlob=function(cb,...args) {
+        const png = this.toDataURL('image/png').split(',')[1]
+        const bytes = Uint8Array.from(atob(png), c=>c.charCodeAt(0))
+        setTimeout(()=>cb(new Blob([bytes], {type:'image/png'})),4300)
+      }
+      demo(456)
+    })
+    await p.waitForSelector('#result .share:enabled')
+    await p.evaluate(()=>HTMLCanvasElement.prototype.toBlob=enc)
+    await p.click('#result .share')
+    assert.equal(await p.locator('dialog img').count(),1,'late PNG should be available')
+    await p.evaluate(()=>document.querySelector('dialog img').decode())
+    assert.equal(await p.evaluate(()=>document.querySelector('dialog img').naturalWidth),1200)
+    await p.click('dialog > button')
     assert.deepEqual(external,[])
     console.log(engine,'11 sizes × 15 languages × 3 hints, contact cancellation, trivia retry and PNG recovery PASS')
   } finally {await b.close()}

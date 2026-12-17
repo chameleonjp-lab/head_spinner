@@ -79,3 +79,16 @@ for (const speed of [0.92, 1.3, 3.1])
     assert.equal(grade(m, edge(m.outerRadius) + 1e-8), 'bad')
     assert.equal(tapPoints(m, edge(m.outerRadius) + 1e-8, 0), 0)
   }
+
+// Only the compatibility renderer gets simplified venue fixtures.
+// Each Canvas disc replaces an entire triangle fan on the CPU.
+const { build } = await import('../src/venue.js')
+for (let level = 0; level < 9; level++) {
+  const original = build(level)
+  const compact = build(level, true)
+  assert(compact.n < original.n && compact.n / 6 < 1000)
+  assert.equal(compact.m, original.m)
+  assert.equal(compact.data.length, (compact.n + 6 + compact.m) * 7)
+  assert(compact.data.every(Number.isFinite))
+  for (let j = 6; j < original.data.length; j += 7) assert(original.data[j] < 6)
+}

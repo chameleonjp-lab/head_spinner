@@ -113,7 +113,7 @@ export function backdrop(canvas) {
     if (!refresh && last === level && canvas.width === w && canvas.height === h) return false
     canvas.width = w
     canvas.height = h
-    const { data, n } = build(level)
+    const { data, n } = build(level, true)
     const aspect = Math.min(.68, w/h)
     const horizon = .606*h
     const base = g.createLinearGradient(0, 0, 0, h)
@@ -126,10 +126,17 @@ export function backdrop(canvas) {
     const z = i => data[i+2]+data[i+9]+data[i+16]+data[i+37]
     quads.sort((a,b) => z(b)-z(a))
     function face(i) {
-      const light = data[i+6] === 1 ? 1.22 : 1/(1+.058*data[i+2])
+      const kind = data[i+6]
+      const light = kind === 1 ? 1.22 : 1/(1+.058*data[i+2])
       g.fillStyle = 'rgb(' + [3,4,5].map(j => Math.round(data[i+j]*light*255)).join(',') + ')'
       g.beginPath()
-      for (const j of [i,i+7,i+14,i+35]) {
+      if (kind === 6) {
+        const d = data[i+2]+3
+        const x = w*(.5+.75*(data[i]+data[i+14])/d)
+        const y = h*(.5+(1.17-.75*(data[i+1]+data[i+15])*aspect)/d)
+        const r = .75*(data[i+14]-data[i])/d
+        g.ellipse(x,y,w*r,h*aspect*r,0,0,2*Math.PI)
+      } else for (const j of [i,i+7,i+14,i+35]) {
         const d = data[j+2]+3
         g.lineTo(w*(.5+1.5*data[j]/d), h*(.5+(1.17-1.5*data[j+1]*aspect)/d))
       }

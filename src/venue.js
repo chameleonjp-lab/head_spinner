@@ -14,7 +14,7 @@ export const palette = [
 export const venueIndex = (spins) => Math.min(8, Math.floor(spins / 50))
 
 // A perspective camera at z=-3. The dancer's head sits at (0,0,0).
-// Material codes: 0 solid, 1 emitter, 2 floating foil, 3 moving shaft, 4 floor, 5 crowd.
+// Material codes: 0 solid, 1 emitter, 2 floating foil, 3 moving shaft, 4 floor, 5 crowd, 6 Canvas disc.
 const vertex = `#version 300 es
 in vec3 position, color;
 in float material;
@@ -70,7 +70,7 @@ void main(){
 
 // Bake rigid fixtures into a single mesh per change of venue. Geometry is
 // built back to front only for the translucent light volumes.
-export function build(level) {
+export function build(level, flat = false) {
   const solids = [],
     beams = [],
     floor = []
@@ -86,6 +86,11 @@ export function build(level) {
     for (const p of [a, b, c, a, c, d]) out.push(...p, ...col, kind)
   }
   function box(x, y, z, w, h, d, col, kind = 0) {
+    if (flat) {
+      const l = x-w/2, r = x+w/2, b = y-h/2, t = y+h/2, f = z-d/2
+      face([l,b,f], [r,b,f], [r,t,f], [l,t,f], col, kind)
+      return
+    }
     const p = Array.from({ length: 8 }, (_, i) => [
       x + (i & 1 ? w : -w) / 2,
       y + (i & 2 ? h : -h) / 2,
@@ -110,9 +115,14 @@ export function build(level) {
       c = [X - dx, Y - dy, z],
       d = [x - dx, y - dy, z]
     face(a, b, c, d, col, kind)
-    face(a, b, [b[0], b[1], z + w], [a[0], a[1], z + w], col, kind, 0.48)
+    if (!flat) face(a, b, [b[0], b[1], z + w], [a[0], a[1], z + w], col, kind, 0.48)
   }
   function disc(x, y, z, r, col, kind = 0) {
+    // Canvas draws a whole disc in one path instead of 24 triangles.
+    if (flat) {
+      face([x-r,y-r,z], [x+r,y-r,z], [x+r,y+r,z], [x-r,y+r,z], col, 6, kind === 1 ? 1.22 : .92)
+      return
+    }
     const at = (i) => [
       x + r * Math.cos((i * Math.PI) / 12),
       y + r * Math.sin((i * Math.PI) / 12),

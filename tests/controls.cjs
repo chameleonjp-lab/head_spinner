@@ -59,6 +59,13 @@ async function run() {
       finger('up',1,240)
     })
     assert.equal(await page.evaluate(() => starts), 0)
+    await page.evaluate(() => {
+      finger('down', 1, 35)
+      dispatchEvent(new Event('resize'))
+      step(125)
+      finger('up', 1, 232)
+    })
+    assert.equal(await page.evaluate(() => starts), 0)
     await press('Escape')
     assert.equal(await focus(), 'play')
     await press('Enter')
@@ -78,6 +85,7 @@ async function run() {
         clientX:boost.getBoundingClientRect().x + 25, clientY:boost.getBoundingClientRect().y + 25}))
       boost.dispatchEvent(new PointerEvent('pointerup', {bubbles:true, pointerId:8}))
       boost.dispatchEvent(new MouseEvent('click', {bubbles:true,detail:1}))
+      boost.click() // A device also synthesizes a detail=0 activation after pointerup.
       step(1110)
     })
     assert.equal(await page.evaluate(() => state().round.boosts.length), 2)

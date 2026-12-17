@@ -106,3 +106,34 @@ assert.equal(reference.reason, 'time')
 assert(reference.spins >= 100)
 for (const fps of [60, 120]) assert.deepEqual(play(fps), reference)
 console.log('Timed scoring, center, timing, late input, extension, frame rates OK', reference)
+
+// Supplemental boundary states. deadline.cjs reaches the first bonus by UI
+// alone. Here we isolate the comparable hundredths and a competing fall.
+for (const spins of [99, 199, 299]) {
+  const limit = 20 + 5 * Math.floor(spins / 100)
+  for (const delta of [-1, 0, 1]) {
+    for (const fall of [-1, 0, 1]) {
+      const r = launch(1)
+      r.limit = limit
+      r.time = limit - 0.1
+      r.spins = spins
+      r.turns = spins + 1 - Math.log1p(0.07 * (0.1 + delta / 1000)) / 0.07
+      r.mark = { ...curve(1), side: 1, lower: false, at: limit - 1,
+        deadline: limit + fall / 1000, misses: 0 }
+      const bonus = delta <= Math.min(fall, 0)
+      const result = r.preview(limit + 0.002)
+      assert.equal(result.limit, limit + (bonus ? 5 : 0))
+      assert.equal(result.spins, spins + Number(bonus))
+      assert.equal(result.end.reason, bonus || fall < 0 ? 'fall' : 'time')
+      assert.equal(result.end.bad, +(result.end.reason === 'fall'))
+      assert.equal(r.end, null)
+      for (const offset of [-1, 0, 1]) {
+        const t = Math.min(limit, r.mark.deadline) + offset / 1000
+        const input = r.copy()
+        input.advance(t, { action: 'tap', ...center(r.mark, stage) }, stage)
+        assert.equal(input.counts.great, +(t < r.mark.deadline && (t < limit || bonus)))
+      }
+    }
+  }
+}
+console.log('99/199/299: crossing, circle, time and input boundaries ±1 ms PASS')

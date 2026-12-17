@@ -72,9 +72,10 @@ let targetDrag = 0,
   clock = 0,
   lastFrame = 0
 const fingers = new Map()
-let boostFinger, balanceFinger
+let boostFinger, balanceFinger, boostReleased = -Infinity
 function clearFingers() {
   fingers.clear()
+  boostReleased = -Infinity
   boostFinger = balanceFinger = undefined
 }
 const now = () => performance.now() * 0.001
@@ -140,6 +141,9 @@ function show(id) {
 const queueSeconds = 0.45
 function paint(finalFrame = false) {
   if (screen === 'result' || paused || !draw) return
+  // A fall needs its final landing frame. A time-up can be preserved
+  // after its first confirmed successful draw, including on pagehide.
+  const checkpoint = !waiting && !preserved && round?.end?.reason === 'time'
   const view = waiting
     ? Object.assign(Object.create(Round.prototype), round, {
         end: null,
@@ -239,7 +243,7 @@ function paint(finalFrame = false) {
       view ? (waiting ? view.time : clock - landingDelay) : now(),
       drag,
       screen === 'home',
-      finalFrame,
+      finalFrame || checkpoint,
     )
     if (screen === 'game') {
       effects(view, fast)
@@ -268,7 +272,11 @@ function paint(finalFrame = false) {
         layouts.push({ at, rect })
     }
   } catch {
-    fail('graphics')
+    return fail('graphics')
+  }
+  if (checkpoint && round && !paused) {
+    preserved = true
+    preserve(round.end)
   }
 }
 function interrupt() {
@@ -348,6 +356,10 @@ function contact(ms, input) {
   if (ms >= limit) {
     // A pre-limit boost may still be in transit. Keep the original timestamps
     // and screen coordinates, without emitting feedback or committing an end.
+    // Reserve the first finger while the post-limit press is undecided.
+    // A released pointer ID may already belong to another contact.
+    if (deferred.some(e => e.input.action === input.action &&
+        fingers.get(e.input.pointerId) === e.ms)) return 'pending'
     deferred.push({ ms, input: { ...input, received } })
     advance()
     return 'pending'
@@ -365,20 +377,20 @@ function contact(ms, input) {
   accepted = next
   if (accepted.end?.reason === 'fall' && !layouts.length) return interrupt()
   if (input.action === 'boost') {
-    if (fingers.has(input.pointerId)) boostFinger = input.pointerId
+    if (fingers.get(input.pointerId) === ms) boostFinger = input.pointerId
     sound('boost')
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
       boost.animate([{ filter: 'brightness(1.5)' }, { filter: 'none' }], 155)
   } else {
     sound(accepted.judgment.word)
     if (accepted.mark) {
-      if (fingers.has(input.pointerId)) balanceFinger = input.pointerId
+      if (fingers.get(input.pointerId) === ms) balanceFinger = input.pointerId
     } else {
       layouts = []
       balanceFinger = undefined
       // Ignore contacts made while the rescued circle was already closed,
       // including those delivered just after its successful resolution.
-      if (received >= deadline) closed = { deadline, until: received }
+      if (received >= target) closed = { deadline: target, until: received }
     }
   }
   if (deferred.length && accepted.preview((received - start) / 1000).limit > view.limit) {
@@ -415,14 +427,7 @@ function frame() {
         (round.end.reason === 'time'
           ? clock - confirmedAt >= 5
           : clock - round.end.at - landingDelay >= 1)
-      // Validate the GPU at the first confirmed time-up frame. A fall still
-      // needs its successful landing. A later failure cannot undo a finish.
-      const checkpoint = !waiting && !preserved && round?.end?.reason === 'time'
-      paint(finalFrame || checkpoint)
-      if (checkpoint && round && !paused) {
-        preserved = true
-        preserve(round.end)
-      }
+      paint(finalFrame)
       if (finalFrame && round && !paused) result()
       lastFrame = now()
     }
@@ -433,6 +438,8 @@ function pause() {
   if (screen === 'result') return silence()
   if (screen !== 'game' || !$('#error').hidden) return
   advance()
+  if (!waiting && !preserved && round?.end?.reason === 'time') paint()
+  if (paused) return
   silence()
   pauseMusic()
   paused = true
@@ -521,7 +528,10 @@ document.addEventListener('pointermove', (e) => {
 function release(e) {
   if (!fingers.has(e.pointerId) || stamp(e) < fingers.get(e.pointerId)) return
   fingers.delete(e.pointerId)
-  if (boostFinger === e.pointerId) boostFinger = undefined
+  if (boostFinger === e.pointerId) {
+    boostReleased = performance.now()
+    boostFinger = undefined
+  }
   if (balanceFinger === e.pointerId) balanceFinger = undefined
   if (gesture?.id !== e.pointerId) return
   const g = gesture
@@ -603,7 +613,10 @@ for (const button of document.querySelectorAll('[data-aim]'))
   button.onclick = e => alternative(button.dataset.aim, stamp(e))
 boost.onclick = e => {
   // Native pointer clicks already scored on pointerdown.
-  if (e.detail === 0 && !e.pointerType) alternative('b', stamp(e))
+  // Some accessibility bridges additionally emit a zero-detail click in
+  // the release task. Do not filter physical taps or keydowns by a cooldown.
+  if (e.detail === 0 && !e.pointerType && performance.now() - boostReleased > 32)
+    alternative('b', stamp(e))
 }
 document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return

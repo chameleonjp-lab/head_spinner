@@ -43,12 +43,13 @@ async function run() {
       }
     })
     const cases = {}
-    for (const key of ['A', 'B', 'C', 'D', '449', '450', '451', 'noBoost', 'early', 'broken', 'late', 'full']) {
+    for (const key of ['A', 'B', 'frame', 'edge', 'held', 'leave', 'C', 'D', '449', '450', '451', 'noBoost', 'early', 'broken', 'late', 'full']) {
       await page.goto(origin)
       await page.waitForSelector('#play:enabled')
       await page.evaluate(() => localStorage.clear())
       const row = cases[key] = await page.evaluate(play, key)
       if (key === 'A') console.log(engine, 'contact trace ms', JSON.stringify(row.trace))
+      else console.log(engine, key, 'last inputs', JSON.stringify(row.trace.slice(72)))
       delete row.trace
       // Wait on the same two queues as the app, without advancing the game clock.
       await page.evaluate(async () => {
@@ -65,7 +66,16 @@ async function run() {
     }
     const { A, B, C, D } = cases
     assert.deepEqual(B, A)
+    assert.deepEqual(cases.frame, A)
+    assert.deepEqual(cases.edge.outcome, A.outcome)
+    assert.equal(A.outcome.reason, 'fall')
+    assert(A.outcome.mark && A.outcome.results === 1 && A.outcome.endTones === 1)
+    assert.equal(cases.noBoost.great, 17)
+    assert.equal(cases.noBoost.boosts, 55)
     assert.deepEqual(D, C)
+    assert.equal(cases.held.great, 17)
+    assert.equal(cases.held.judgment.word, 'bad')
+    assert.deepEqual(cases.leave.saved, ['99', String(C.score), 1])
     assert.deepEqual([A.spins, A.timer, A.limit, A.great, A.boosts], [100, '5.0', 25, 18, 56])
     assert.deepEqual([C.spins, C.reason, C.limit, C.great, C.boosts], [99, 'time', 20, 17, 55])
     assert.equal(cases[449].limit, 25)
@@ -125,11 +135,20 @@ function play(key) {
   }
   tick(19820)
   if (read().round.spins !== 99) throw Error('wrong lead-in')
-  if (key === 'A' || key === 'B') {
+  if (key === 'held') {
+    fire('down', 2, [innerWidth / 2, 340], 20002, 20003)
+    fire('down', 3, mid('mark'), 20003, 20004)
+    tap('boost', 19830, 20006)
+    tick(20015)
+  } else if (key === 'leave') {
+    window.ms = start + 20500
+    dispatchEvent(new Event('pagehide'))
+  } else if (['A', 'B', 'frame', 'edge'].includes(key)) {
     if (key === 'A') tap('boost', 19830, 20003)
     tap('mark', 20002, key === 'A' ? 20006 : 20003)
-    if (key === 'B') tap('boost', 19830, 20006)
-    tick(20015)
+    if (key === 'frame') tick(20004)
+    if (key !== 'A') tap('boost', 19830, key === 'edge' ? 20449 : 20006)
+    tick(key === 'edge' ? 20450 : 20015)
   } else {
     if (key === 'D') tick(20001)
     if (key === 'C' || key === 'D') tap('boost', 19830, 20500)
@@ -142,6 +161,15 @@ function play(key) {
   const row = { trace, timer: el('timer').textContent, spins: r?.spins, score: r?.score,
     reason: r?.end?.reason, next: r?.next, limit: r?.limit, judgment: r?.judgment,
     great: tones.filter(t => t === 'great').length, boosts: tones.filter(t => t === 'boost').length }
+  if (['A', 'B', 'frame', 'edge'].includes(key)) {
+    tick(20860)
+    const mark = read().round.mark
+    tick(22500)
+    const end = read().round.end
+    tick(23700)
+    tick(23900)
+    row.outcome = { mark, ...end, results, endTones: tones.filter(t => t === 'end').length }
+  }
   if (['full', 'early', 'late'].includes(key)) {
     tick(24700)
     if (key === 'late') window.broken = true

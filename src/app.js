@@ -439,7 +439,7 @@ function pause() {
   if (screen !== 'game' || !$('#error').hidden) return
   advance()
   if (!waiting && !preserved && round?.end?.reason === 'time') paint()
-  if (paused) return
+  if (!draw) return
   silence()
   pauseMusic()
   paused = true

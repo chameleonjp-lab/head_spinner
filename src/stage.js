@@ -74,6 +74,15 @@ export async function stage(canvas, portrait = false) {
     direct = false
   let initialized = false,
     parity = 0
+  let refresh = false
+  if (background) {
+    // The game stops painting while hidden or sideways. Revalidate both
+    // contexts on the next paint, even when the dimensions haven't changed.
+    const invalidate = () => { refresh = true }
+    document.addEventListener('visibilitychange', invalidate)
+    window.addEventListener('pagehide', invalidate)
+    window.addEventListener('resize', invalidate, true)
+  }
   return (round, time, drag, home, finalFrame = false, still) => {
     const w = portrait || canvas.clientWidth,
       h = portrait || canvas.clientHeight,
@@ -142,7 +151,8 @@ export async function stage(canvas, portrait = false) {
       }
       lastTime = time
     }
-    room?.(round, time, direct)
+    const checkpoint = !initialized || refresh || finalFrame
+    const roomChecked = room?.(round, time, direct, checkpoint)
     const level = venueIndex(round?.spins ?? 0)
     gl.uniform3f(
       rim,
@@ -160,10 +170,11 @@ export async function stage(canvas, portrait = false) {
       portrait,
     )
     // WebGL can signal a failed draw without throwing or losing the context.
-    // Read sticky errors at the two commit points, avoiding a sync on every frame.
-    if (gl.isContextLost() || ((!initialized || finalFrame) && gl.getError() !== gl.NO_ERROR))
+    // Include venue transitions, but avoid a GPU sync on ordinary animation frames.
+    if (gl.isContextLost() || ((checkpoint || roomChecked) && gl.getError() !== gl.NO_ERROR))
       throw Error('WebGL2')
     initialized = true
+    refresh = false
     if (portrait) return canvas
     const parts = [p.root, p.waist, ...p.limbs.flatMap((l) => [l.wrist, l.ankle])]
     parts.forEach(([x, y, z], i) => {

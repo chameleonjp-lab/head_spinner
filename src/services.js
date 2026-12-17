@@ -9,15 +9,16 @@ const valid = {
   mute: (value) => typeof value === 'boolean',
   language: (value) => typeof value === 'string',
 }
-function unavailable() {
-  globalThis.dispatchEvent?.(new Event('storageunavailable'))
+function storageStatus(key, available) {
+  const type = available ? 'storageavailable' : 'storageunavailable'
+  globalThis.dispatchEvent?.(new CustomEvent(type, { detail: key }))
 }
 export function load(key, fallback) {
   let raw
   try {
     raw = localStorage.getItem('head-spinner.' + key)
   } catch {
-    unavailable()
+    storageStatus(key, false)
     return fallback
   }
   // A null fallback for best distinguishes blocked reads from absent/invalid data.
@@ -33,24 +34,31 @@ export function load(key, fallback) {
 export function save(key, value) {
   try {
     localStorage.setItem('head-spinner.' + key, JSON.stringify(value))
+    storageStatus(key, true)
     return true
   } catch {
-    unavailable()
+    storageStatus(key, false)
     return false
   }
+}
+// A successful read alone does not resolve a previously failed write.
+export function storedBest(key, target) {
+  const stored = load(key, null)
+  if (stored !== null && stored >= target) storageStatus(key, true)
+  return stored
 }
 // Serialize the comparison and write across same-origin tabs, including ties.
 export function updateBest(score, seen, done, key = 'bestPoints') {
   const commit = () => {
-    const stored = load(key, null)
-    const prior = Math.max(seen, stored ?? 0)
-    const next = Math.max(prior, score)
-    const updated = score > prior && stored !== null && save(key, next)
-    done(next, updated)
+    const target = Math.max(seen, score)
+    const stored = storedBest(key, target)
+    // Repair a missed best even on a lower round, without awarding a new record.
+    const written = stored !== null && target > stored && save(key, target)
+    done(Math.max(target, stored ?? 0), written && score > seen)
   }
   if (navigator.locks)
     navigator.locks.request('head-spinner.' + key, commit).catch(() => {
-      unavailable()
+      storageStatus(key, false)
       done(Math.max(score, seen), false)
     })
   else commit()

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const pw = require('playwright')
 const engine = process.argv[2]
+const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:3000/')
 const proof = process.argv.includes('proof')
 const out = '.work/trivia/' + engine
 const ja = require('../src/trivia/ja.json')
@@ -12,6 +13,88 @@ const sizes = [
   [390, 844],
   [430, 932],
 ]
+
+// Simulate requests that ignore abort(), both before and after headers.
+async function recovery(p) {
+  const en = require('../src/trivia/en.json')
+  await p.evaluate((en) => {
+    window.originalFetch = window.fetch
+    window.requests = 0
+    window.aborted = []
+    window.fetch = (url, options) => {
+      if (!String(url).endsWith('/en.json')) return originalFetch(url, options)
+      const n = ++requests
+      options?.signal?.addEventListener('abort', () => aborted.push(n))
+      if (n === 1) return new Promise(resolve => {
+        window.lateHeaders = () => resolve(Response.json({ 6: 'old headers' }))
+      })
+      if (n === 2) return Promise.resolve({
+        ok: true,
+        json: () => new Promise(resolve => {
+          window.lateBody = () => resolve({ 6: 'old body', 5: 'wrong result' })
+        }),
+      })
+      return Promise.resolve(Response.json({ ...en, 4: 'outside', 301: 'outside' }))
+    }
+    switchTo('en')
+  }, en)
+  const six = async () => {
+    await p.evaluate(() => demo(6))
+    await p.waitForSelector('#result .share:enabled')
+    assert(await p.isVisible('#again'))
+    assert(await p.isVisible('#back'))
+    assert.equal(await p.textContent('#resultSpins'), '6')
+  }
+  for (const n of [1, 2]) {
+    await six()
+    assert(await p.isHidden('#trivia'))
+    await p.waitForFunction(n => aborted.includes(n), n, { timeout: 6000 })
+  }
+  await six()
+  await p.waitForFunction(line => trivia.textContent === line, en[6])
+  await p.evaluate(() => {
+    lateHeaders()
+    lateBody()
+  })
+  assert.equal(await p.textContent('#trivia'), en[6])
+  for (const n of [4, 5, 300, 301]) {
+    await p.evaluate(n => demo(n), n)
+    await p.waitForSelector('#result .share:enabled')
+    assert.equal(await p.textContent('#trivia'), en[n] || '')
+    assert.equal(await p.isHidden('#trivia'), !en[n])
+  }
+  assert.deepEqual(await p.evaluate(() => [requests, aborted]), [3, [1, 2]])
+  // A late response from the same language before a switch must not replace
+  // the current request. A new result may use only its own line.
+  await p.evaluate(() => {
+    window.german = 0
+    window.fetch = (url, options) => {
+      if (!String(url).endsWith('/de.json')) return originalFetch(url, options)
+      if (++german === 1) return new Promise(resolve => {
+        window.oldGerman = () => resolve(Response.json({ 6: 'stale', 5: 'stale' }))
+      })
+      return new Promise(resolve => {
+        window.newGerman = () => resolve(Response.json({ 6: 'previous round', 5: 'current' }))
+      })
+    }
+    switchTo('de')
+    demo(6)
+    switchTo('ja')
+    switchTo('de')
+    demo(6)
+    demo(5)
+    newGerman()
+  })
+  await p.waitForFunction(() => trivia.textContent === 'current')
+  await p.evaluate(() => {
+    oldGerman()
+    window.fetch = originalFetch
+  })
+  await p.waitForSelector('#result .share:enabled')
+  assert.equal(await p.textContent('#trivia'), 'current')
+  assert.equal(await p.evaluate(() => german), 2)
+  console.log('6 turns × 3, hanging headers/body, late responses, cache, 4/5/300/301, stale language/result PASS')
+}
 
 // Compare original text colors with every background pixel in each line's
 // DOM Range (including the empty space between glyphs). No shadow credit.
@@ -92,6 +175,7 @@ async function run() {
   try {
     const p = await browser.newPage({
       locale: 'ja',
+      serviceWorkers: 'block',
       isMobile: true,
       hasTouch: true,
       viewport: { width: 402, height: 874 },
@@ -153,12 +237,19 @@ async function run() {
           }`,
       })
     })
+    await p.route('**/*', route =>
+      new URL(route.request().url()).origin === base.origin ? route.fallback() : route.abort())
     // The stage and venue precede the existing shared WebGL portrait.
-    await p.goto(process.env.BASE_URL || 'http://127.0.0.1:3000/')
+    await p.goto(base.href)
     await p.waitForSelector('#play:enabled')
     await p.evaluate(() => document.fonts.ready)
     assert.deepEqual(loads, ['ja.json'])
     assert.equal(await p.evaluate(() => glCanvases.size), 2)
+    if (process.argv.includes('recovery')) {
+      await recovery(p)
+      assert.deepEqual(errors, [])
+      return
+    }
     fs.mkdirSync(out, { recursive: true })
     const ready = () => p.waitForSelector('#result .share:enabled')
     const demo = async (n) => {
@@ -491,6 +582,7 @@ async function run() {
       ]),
       [0, 3, 5],
     )
+    await recovery(p)
     assert.deepEqual(errors, [])
     console.log(
       engine,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { config, id, shareText, shareUrl } from '../src/services.js'
+import { config, id, shareText, shareUrl, updateBest } from '../src/services.js'
 import { languages, locale } from '../src/i18n.js'
 assert.equal(config.gameUrl, 'https://chameleonjp.com/head_spinner/')
 assert.equal(config.lab, 'https://chameleonjp.com/chameleonjp_lab/')
@@ -26,3 +26,61 @@ for (const labels of Object.values(languages)) {
 }
 const html = (await import('node:fs')).readFileSync('index.html','utf8')
 assert.doesNotMatch(html,/id="(?:name|board|status)"|class="rank"/)
+
+// Exercise the same comparison without Web Locks. Browser tests cover real locks.
+const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+const locks = Object.getOwnPropertyDescriptor(navigator, 'locks')
+try {
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined })
+  for (const [key, rounds] of [
+    ['bestTurns', [6, 12, 10, 12, 13]],
+    ['bestPoints', [1200, 2600, 2200, 2600, 2900]],
+  ]) {
+    let stored = null, seen = 0, blocked = false, denied = false
+    const writes = []
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem() {
+          if (denied) throw new DOMException('blocked', 'SecurityError')
+          return stored
+        },
+        setItem(k, value) {
+          writes.push([k, Number(value)])
+          if (blocked) throw new DOMException('full', 'QuotaExceededError')
+          stored = value
+        },
+      },
+    })
+    function play(n) {
+      let badge
+      updateBest(n, seen, (best, updated) => {
+        seen = best
+        badge = updated
+      }, key)
+      return [seen, Number(stored), badge]
+    }
+    const trace = rounds.map((n, index) => {
+      blocked = index === 1
+      return play(n)
+    })
+    console.log(key, 'memory / disk / record', trace)
+    const [first, high, , , last] = rounds
+    assert.deepEqual(trace, [
+      [first, first, true], [high, first, false], [high, high, false],
+      [high, high, false], [last, last, true],
+    ])
+    assert.deepEqual(writes, [first, high, high, last].map(n => ['head-spinner.' + key, n]))
+    stored = String(last + 3)
+    denied = true
+    assert.deepEqual(play(last + 2), [last + 2, last + 3, false])
+    denied = false
+    assert.deepEqual(play(last + 1), [last + 3, last + 3, false])
+    assert.equal(writes.length, 4)
+  }
+} finally {
+  if (locks) Object.defineProperty(navigator, 'locks', locks)
+  else delete navigator.locks
+  if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+  else delete globalThis.localStorage
+}

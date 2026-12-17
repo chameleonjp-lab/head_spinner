@@ -1,5 +1,5 @@
 import { countStart } from './starts.js'
-import { config, id, load, save, updateBest, shareText, shareUrl } from './services.js'
+import { config, id, load, save, storedBest, updateBest, shareText, shareUrl } from './services.js'
 import { fitResult, loadTrivia, spinTrivia } from './result.js'
 import { scoreCard } from './card.js'
 import { languages, locale } from './i18n.js'
@@ -8,9 +8,16 @@ const language = $('#language'),
   dialog = $('dialog'),
   portrait = $('#portrait'),
   trivia = $('#trivia')
-window.addEventListener('storageunavailable', () => {
+// Unkeyed failures (e.g. start collection) cannot be resolved by saving a best.
+const warnings = new Set()
+window.addEventListener('storageunavailable', ({ detail }) => {
+  warnings.add(detail)
   $('#storageWarning').hidden = false
 })
+window.addEventListener('storageavailable', ({ detail }) => {
+  if (warnings.delete(detail) && !warnings.size) $('#storageWarning').hidden = true
+})
+const records = new WeakMap()
 let bestTurns = load('bestTurns', 0)
 let best = load('bestPoints', 0),
   result,
@@ -53,12 +60,22 @@ function renderBest() {
   document
     .querySelectorAll('.best [data-t="pts"]')
     .forEach((el) => (el.textContent = labels.pointUnit(best)))
-  if (result && result.spins < bestTurns) $('#turnRecord').hidden = true
-  if (result && result.score < best) $('#record').hidden = true
+  const record = records.get(result)
+  $('#turnRecord').hidden = !record?.turns || result.spins < bestTurns
+  $('#record').hidden = !record?.points || result.score < best
 }
-function refresh() {
-  bestTurns = Math.max(bestTurns, load('bestTurns', 0))
-  best = Math.max(best, load('bestPoints', 0))
+function refresh(event) {
+  const turns = storedBest('bestTurns', bestTurns)
+  const points = storedBest('bestPoints', best)
+  bestTurns = Math.max(bestTurns, turns ?? 0)
+  best = Math.max(best, points ?? 0)
+  // Without Web Locks, repair out-of-order writes only after a successful read.
+  if (!navigator.locks) {
+    if (event?.key === 'head-spinner.bestTurns' && turns !== null && turns < bestTurns)
+      save('bestTurns', bestTurns)
+    if (event?.key === 'head-spinner.bestPoints' && points !== null && points < best)
+      save('bestPoints', best)
+  }
   renderBest()
 }
 window.addEventListener('pageshow', refresh)
@@ -66,31 +83,31 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh()
 })
 window.addEventListener('storage', (e) => {
-  if (e.key === 'head-spinner.bestTurns') {
-    const value = Number(e.newValue)
-    if (Number.isSafeInteger(value) && String(value) === e.newValue)
-      bestTurns = Math.max(bestTurns, value)
-    refresh()
-    if (!navigator.locks && load('bestTurns', bestTurns) < bestTurns) save('bestTurns', bestTurns)
-  }
-  if (e.key !== 'head-spinner.bestPoints' || e.newValue === null) return
+  if (e.newValue === null || !['head-spinner.bestTurns', 'head-spinner.bestPoints'].includes(e.key))
+    return
   const value = Number(e.newValue)
-  if (Number.isSafeInteger(value) && String(value) === e.newValue) best = Math.max(best, value)
-  refresh()
-  // Older engines without Web Locks can receive racing writes out of order.
-  if (!navigator.locks && load('bestPoints', best) < best) save('bestPoints', best)
+  if (Number.isSafeInteger(value) && String(value) === e.newValue) {
+    if (e.key === 'head-spinner.bestTurns') bestTurns = Math.max(bestTurns, value)
+    else best = Math.max(best, value)
+  }
+  refresh(e)
 })
 renderBest()
 export function started() {
   countStart(id(), Date.now())
   const lang = language.value
-  lines = lines.then(data => {
-    return data || (language.value === lang ? loadTrivia(lang) : undefined)
+  const play = version
+  // Only the latest play may retry, even if the language changed away and back.
+  const retry = lines.then(data => {
+    if (data || lines !== retry || play !== version) return data
+    return loadTrivia(lang)
   })
+  lines = retry
 }
 export function reset() {
   version++
   result = null
+  $('#record').hidden = $('#turnRecord').hidden = true
   clearPresentation()
 }
 function clearPresentation() {
@@ -117,28 +134,37 @@ function modal() {
   dialog.showModal()
   return content
 }
-export function finished(end) {
-  result = end
-  const { score } = end
-  const play = version
-  $('#record').hidden = $('#turnRecord').hidden = true
-  present(end)
+// A confirmed timeout can be saved before its landing sequence finishes.
+// Keep the outcome with this exact end object, even if locks settle later.
+export function preserve(end) {
+  if (records.has(end)) return
+  const record = { turns: false, points: false }
+  records.set(end, record)
+  const previousTurns = bestTurns, previousPoints = best
+  bestTurns = Math.max(bestTurns, end.spins)
+  best = Math.max(best, end.score)
   updateBest(
     end.spins,
-    bestTurns,
+    previousTurns,
     (value, updated) => {
       bestTurns = Math.max(bestTurns, value)
-      if (play === version && result === end)
-        $('#turnRecord').hidden = !updated || end.spins < bestTurns
+      record.turns = updated
       renderBest()
     },
     'bestTurns',
   )
-  updateBest(score, best, (value, updated) => {
+  updateBest(end.score, previousPoints, (value, updated) => {
     best = Math.max(value, best)
-    if (play === version && result === end) $('#record').hidden = !updated || score < best
+    record.points = updated
     renderBest()
   })
+}
+export function finished(end) {
+  if (result === end) return
+  preserve(end)
+  result = end
+  renderBest()
+  present(end)
 }
 for (const button of document.querySelectorAll('.lab'))
   button.onclick = () => location.assign(config.lab)

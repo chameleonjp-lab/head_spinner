@@ -114,7 +114,7 @@ export function link(gl, vs, fs) {
 
 // Original two-colour HS chest print. Rasterize once. Mipmaps keep the design
 // legible in motion without loading a font or sampling outside the cloth.
-function makePrint(gl) {
+export function shirtLabel() {
   const label = document.createElement('canvas')
   label.width = label.height = 256
   const ctx = label.getContext('2d')
@@ -132,6 +132,11 @@ function makePrint(gl) {
   ctx.fillRect(24, 47, 209, 9)
   ctx.fillRect(24, 200, 145, 9)
   ctx.fillRect(177, 200, 56, 9)
+  return label
+}
+
+function makePrint(gl) {
+  const label = shirtLabel()
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, label)
   gl.generateMipmap(gl.TEXTURE_2D)

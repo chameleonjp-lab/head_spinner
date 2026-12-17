@@ -70,7 +70,7 @@ void main(){
 
 // Bake rigid fixtures into a single mesh per change of venue. Geometry is
 // built back to front only for the translucent light volumes.
-function build(level) {
+export function build(level) {
   const solids = [],
     beams = [],
     floor = []
@@ -277,7 +277,7 @@ function build(level) {
 
 export function venue(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
-  if (!gl) throw Error('unsupported')
+  if (!gl) return null
   const program = link(gl, vertex, fragment)
   gl.useProgram(program)
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())

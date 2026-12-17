@@ -8,6 +8,7 @@ for (const engine of ['chromium', 'webkit'])
     'order',
     'storage',
     'boot',
+    'compat',
     'realtime',
     'round',
     'audio',

@@ -111,7 +111,7 @@ export function reset() {
   clearPresentation()
 }
 function clearPresentation() {
-  presentation = image = null
+  manualFor = presentation = image = null
   trivia.hidden = portrait.hidden = true
   trivia.textContent = ''
   portrait.width = portrait.height = 0
@@ -213,7 +213,10 @@ async function prepareCard(end, current) {
   }
 }
 
-function shareOptions(text) {
+// A cancelled sheet and a device with no matching target can both report
+// AbortError. Never open anything on cancellation. Offer saving on the next tap.
+let manualFor
+function shareOptions(text, retryFile = false) {
   const content = modal()
   if (result && !imageUrl) action(content, labels.rebuild, () => present(result))
   if (result && imageUrl) {
@@ -225,6 +228,22 @@ function shareOptions(text) {
     save.href = imageUrl
     save.textContent = labels.saveImage
     content.append(preview, save)
+    if (retryFile) {
+      const current = presentation
+      action(content, labels.imageShare, async e => {
+        if (!current?.() || !image) return
+        const button = e.currentTarget
+        button.disabled = true
+        try {
+          await navigator.share({ files: [image] })
+          if (current() && dialog.open) dialog.close()
+        } catch {
+          // Leave download, link and copy available after an unsuccessful retry.
+        } finally {
+          button.disabled = false
+        }
+      })
+    }
   }
   if (config.gameUrl) {
     const x = document.createElement('a')
@@ -262,14 +281,21 @@ $('#home .share').onclick = () => {
 resultShare.onclick = async () => {
   const text = shareText(labels, result)
   const current = presentation
+  if (!current?.() || dialog.open) return
+  let supported = false
   try {
-    if (image && navigator.share && navigator.canShare?.({ files: [image] })) {
+    supported = !!(image && navigator.share && navigator.canShare?.({ files: [image] }))
+    if (supported && manualFor !== current) {
       const data = { files: [image], text: text + '\n' + config.gameUrl }
-      await navigator.share(navigator.canShare(data) ? data : { files: [image] })
+      let payload = { files: [image] }
+      try { if (navigator.canShare(data)) payload = data } catch {}
+      manualFor = current
+      await navigator.share(payload)
+      if (current()) manualFor = null
       return
     }
   } catch (error) {
-    if (error.name === 'AbortError') return
+    if (error?.name === 'AbortError') return
   }
-  if (current?.()) shareOptions(text)
+  if (current()) shareOptions(text, supported)
 }

@@ -55,7 +55,7 @@ for (const next of [19.8, 20, 21]) {
   r.advance(25, { action: 'tap', x: 50, y: 80 }, stage)
   assert.equal(JSON.stringify(r), frozen)
 }
-for (const spins of [99, 199]) {
+for (const spins of [99, 199, 299]) {
   const r = launch(1)
   r.next = Infinity
   r.time = 19.9

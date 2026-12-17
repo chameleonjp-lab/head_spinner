@@ -7,6 +7,9 @@ async function run(engine) {
   )
   try {
     const p = await b.newPage()
+    await p.route('**/*', (r) =>
+      r.request().url().startsWith('http://127.0.0.1:3000/') ? r.continue() : r.abort(),
+    )
     await p.route('**/app.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }))
     await p.route('**/audio.js', async (r) => {
       const src = await (await r.fetch()).text()
@@ -192,6 +195,44 @@ async function run(engine) {
       mute.click()
     })
     await playing()
+    await p.evaluate(async () => {
+      const { music } = inspect()
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      const n = urls.length
+      for (const toggle of [() => mute.click(), () => setVolume(+volume.value ? 0 : 24)]) {
+        toggle()
+        const saved = music.offset
+        if (music.node || !saved) throw Error('muting lost playback position')
+        toggle()
+        if (!music.node || starts.at(-1) !== saved || urls.length !== n)
+          throw Error('mute/zero resume')
+      }
+      a.stopMusic()
+      inspect().decodedTracks.clear()
+      for (const mode of ['home', 'mute', 'zero']) {
+        let signal, deliver
+        window.fault = (_, opts) => {
+          signal = opts.signal
+          return new Promise((resolve) => (deliver = resolve))
+        }
+        const n = urls.length
+        begin(1)
+        if (mode === 'home') a.stopMusic()
+        else if (mode === 'mute') mute.click()
+        else setVolume(0)
+        if (!signal.aborted) throw Error('pending preparation not cancelled: ' + mode)
+        deliver(new Response('late'))
+        window.dispatchEvent(new Event('online'))
+        a.playMusic()
+        await new Promise((resolve) => setTimeout(resolve, 350))
+        if (urls.length !== n + 1 || inspect().music?.node || inspect().decodedTracks.size)
+          throw Error('cancelled session revived: ' + mode)
+        a.stopMusic()
+        if (mode === 'mute') mute.click()
+        if (mode === 'zero') setVolume(24)
+      }
+    })
+    console.log(engine, 'cancel preparation and mute/zero resume PASS')
     await p.evaluate(() => {
       inspect().decodedTracks.clear()
       window.fault = () => new Promise((resolve) => (window.deliver = resolve))

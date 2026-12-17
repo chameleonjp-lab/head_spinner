@@ -145,3 +145,25 @@ for (const [id, labels] of Object.entries(languages)) {
   const [lift, retap, checking, fell] = contactStatus[id].split('|')
   Object.assign(labels, { lift, retap, checking, fell })
 }
+
+const alternative = {
+  ja: 'キー操作|← → で開始（毎秒2.4回転）。Bで加速。円の位置を Q ↖ E ↗ A ↙ D ↘ から選びます。中心から半径の半分で判定。Escで開始前に戻る。|左上|右上|左下|右下',
+  en: 'Controls|← → start at 2.4 spins/s. B boosts. Choose the circle with Q ↖ E ↗ A ↙ D ↘. Aim is half a radius off center. Esc goes back before starting.|Top left|Top right|Bottom left|Bottom right',
+  es: 'Teclas|← → inicia a 2,4 vueltas/s. B acelera. Elige el círculo con Q ↖ E ↗ A ↙ D ↘. Precisión a medio radio del centro. Esc vuelve antes de empezar.|Arriba izquierda|Arriba derecha|Abajo izquierda|Abajo derecha',
+  'pt-BR': 'Teclas|← → inicia a 2,4 voltas/s. B acelera. Escolha o círculo com Q ↖ E ↗ A ↙ D ↘. Mira a meio raio do centro. Esc volta antes de iniciar.|Superior esquerda|Superior direita|Inferior esquerda|Inferior direita',
+  'zh-Hans': '按键|← → 开始（每秒2.4圈）。B 加速。用 Q ↖ E ↗ A ↙ D ↘ 选择圆圈位置，按距中心半个半径计分。开始前按 Esc 返回。|左上|右上|左下|右下',
+  'zh-Hant': '按鍵|← → 開始（每秒2.4圈）。B 加速。以 Q ↖ E ↗ A ↙ D ↘ 選擇圓圈位置，按距中心半個半徑計分。開始前按 Esc 返回。|左上|右上|左下|右下',
+  fr: 'Touches|← → démarre à 2,4 tours/s. B accélère. Choisis le cercle avec Q ↖ E ↗ A ↙ D ↘. Visée à un demi-rayon du centre. Échap revient avant le départ.|Haut gauche|Haut droite|Bas gauche|Bas droite',
+  de: 'Tasten|← → startet mit 2,4 U/s. B beschleunigt. Kreis mit Q ↖ E ↗ A ↙ D ↘ wählen. Abstand zur Mitte ist der halbe Radius. Esc geht vor dem Start zurück.|Oben links|Oben rechts|Unten links|Unten rechts',
+  ko: '키 조작|← → 시작(초당 2.4회전). B 가속. Q ↖ E ↗ A ↙ D ↘ 로 원의 위치를 고르세요. 중심에서 반지름의 절반 거리로 판정합니다. 시작 전 Esc로 돌아갑니다.|왼쪽 위|오른쪽 위|왼쪽 아래|오른쪽 아래',
+  ru: 'Клавиши|← → старт с 2,4 об/с. B ускоряет. Выберите круг Q ↖ E ↗ A ↙ D ↘. Точка на половине радиуса от центра. Esc назад до старта.|Слева вверху|Справа вверху|Слева внизу|Справа внизу',
+  it: 'Tasti|← → avvia a 2,4 giri/s. B accelera. Scegli il cerchio con Q ↖ E ↗ A ↙ D ↘. Mira a mezzo raggio dal centro. Esc torna indietro prima di iniziare.|Alto a sinistra|Alto a destra|Basso a sinistra|Basso a destra',
+  id: 'Tombol|← → mulai 2,4 putaran/detik. B mempercepat. Pilih lingkaran dengan Q ↖ E ↗ A ↙ D ↘. Bidikan berjarak setengah jari-jari dari pusat. Esc kembali sebelum mulai.|Kiri atas|Kanan atas|Kiri bawah|Kanan bawah',
+  tr: 'Tuşlar|← → ile 2,4 tur/sn hızla başla. B hızlandırır. Q ↖ E ↗ A ↙ D ↘ ile daireyi seç. Hedef merkezden yarım yarıçap uzakta. Başlamadan Esc ile dön.|Sol üst|Sağ üst|Sol alt|Sağ alt',
+  vi: 'Phím|← → bắt đầu với 2,4 vòng/giây. B tăng tốc. Chọn vòng tròn bằng Q ↖ E ↗ A ↙ D ↘. Điểm chạm cách tâm nửa bán kính. Esc trở về trước khi chơi.|Trên trái|Trên phải|Dưới trái|Dưới phải',
+  th: 'ปุ่มควบคุม|← → เริ่มที่ 2.4 รอบ/วินาที B เร่ง เลือกวงกลมด้วย Q ↖ E ↗ A ↙ D ↘ จุดแตะห่างจากศูนย์กลางครึ่งรัศมี กด Esc เพื่อกลับก่อนเริ่ม|ซ้ายบน|ขวาบน|ซ้ายล่าง|ขวาล่าง',
+}
+for (const [lang, text] of Object.entries(alternative)) {
+  const [keys, controls, q, e, a, d] = text.split('|')
+  Object.assign(languages[lang], { keys, controls, q, e, a, d })
+}

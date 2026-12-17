@@ -1,4 +1,4 @@
-import { started, finished, reset, labels } from './menu.js'
+import { started, finished, preserve, reset, labels } from './menu.js'
 import {
   playCue,
   prepareCue,
@@ -25,6 +25,11 @@ import { sparks, rings } from './sparks.js'
 import { tier, fitResult } from './result.js'
 
 const $ = (s) => document.querySelector(s)
+// Older cached documents have their own independent reload prompt.
+if (!document.documentElement.hasAttribute('data-spinner-modules')) {
+  document.querySelectorAll('section').forEach(section => { section.hidden = true })
+  throw Error('Incompatible document')
+}
 if (!$('#error').hidden) throw Error('Startup expired')
 const arena = $('#arena'),
   marker = $('#mark'),
@@ -53,6 +58,9 @@ let targetDrag = 0,
   shownAt,
   landingDelay,
   confirmedAt,
+  preserved,
+  assisted,
+  deferred = [],
   waiting,
   inputFloor,
   endTone,
@@ -94,6 +102,8 @@ function show(id) {
   contacts = closed = null
   announced = null
   confirmedAt = null
+  preserved = false
+  deferred = []
   landingDelay = 0
   waiting = false
   inputFloor = performance.now()
@@ -101,17 +111,28 @@ function show(id) {
   clock = 0
   paused = false
   $('#paused').hidden = true
-  if (id === 'home') $('#hero').append(studio)
+  if (id === 'home') {
+    $('#hero').append(studio)
+    if (draw) $('#play').focus()
+  }
   if (id === 'game') {
     $('#hint').textContent = labels.swipe
     bonus.textContent = '+' + BONUS_SECONDS + ' ' + labels.seconds
     $('#goal').textContent =
       BONUS_SPINS + ' ' + labels.unit + '  →  +' + BONUS_SECONDS + ' ' + labels.seconds
+    assisted = false
+    $('#keysHelp').hidden = true
+    $('#keysMode').setAttribute('aria-expanded', 'false')
+    for (const button of document.querySelectorAll('[data-aim]')) {
+      const key = button.dataset.aim
+      button.setAttribute('aria-label', key.toUpperCase() + ' ' + labels[key])
+    }
     arena.prepend(studio)
     prepareMusic()
     if (landscape()) pause()
   }
   paint()
+  if (id === 'game' && !paused) $('#standbyHome').focus({ preventScroll: true })
   if (id === 'result') fitResult()
   if (id === 'result') $('#result h2').focus()
 }
@@ -148,6 +169,8 @@ function paint(finalFrame = false) {
     bonus.hidden = !round || round.time - round.bonusAt > 1.1 || !!view.end
     boost.hidden = !view || !!view.end
     boost.setAttribute('aria-disabled', String(waiting))
+    $('#standby').hidden = !!round
+    $('#aim').hidden = !assisted || boost.hidden
     $('#hint').hidden = !!round
     $('#goal').hidden = !!round || !!gesture
     $('#guide').hidden = !!round || !!gesture
@@ -174,6 +197,9 @@ function paint(finalFrame = false) {
     if (feedback.textContent !== status) feedback.textContent = status
     const m = view?.mark,
       j = view?.judgment
+    const position = m && !waiting && !view.end ? (m.lower ? 'ad' : 'qe')[m.side > 0 ? 0 : 1] : ''
+    const cue = position ? labels[position] + ' ' + position.toUpperCase() : ''
+    if ($('#direction').textContent !== cue) $('#direction').textContent = cue
     if (j !== announced) {
       announced = j
       shownAt = clock
@@ -262,6 +288,7 @@ function advance() {
       return
     }
     accepted = round
+    deferred = []
     landingDelay = queueSeconds
   }
   if (confirmedAt == null) {
@@ -305,15 +332,26 @@ function region({ rect, pad, radius }, x, y) {
 }
 function contact(ms, input) {
   if (ms < inputFloor || accepted.end) return 'closed'
-  const limit = round.end?.at ?? round.mark?.deadline
   const time = (ms - start) / 1000
-  const received = performance.now()
-  const deadline = limit === undefined ? Infinity : start + limit * 1000
-  if (received >= deadline + queueSeconds * 1000 || ms >= deadline) {
+  const received = input.received ?? performance.now()
+  // Reproject from accepted contacts, even when rAF has stopped. A crossing
+  // exactly at zero is resolved by coast() before checking either deadline.
+  const view = accepted.preview((received - start) / 1000)
+  const target = start + (view.mark?.deadline ?? Infinity) * 1000
+  const limit = start + view.limit * 1000
+  const deadline = Math.min(target, limit)
+  if (received >= deadline + queueSeconds * 1000 || ms >= target) {
     advance()
     return 'expired'
   }
   if (closed && ms >= closed.deadline && ms < closed.until) return 'pending'
+  if (ms >= limit) {
+    // A pre-limit boost may still be in transit. Keep the original timestamps
+    // and screen coordinates, without emitting feedback or committing an end.
+    deferred.push({ ms, input: { ...input, received } })
+    advance()
+    return 'pending'
+  }
   let rect
   if (input.action === 'tap') {
     rect = layouts.findLast((layout) => layout.at <= ms)?.rect
@@ -327,19 +365,30 @@ function contact(ms, input) {
   accepted = next
   if (accepted.end?.reason === 'fall' && !layouts.length) return interrupt()
   if (input.action === 'boost') {
-    boostFinger = input.pointerId
+    if (fingers.has(input.pointerId)) boostFinger = input.pointerId
     sound('boost')
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
       boost.animate([{ filter: 'brightness(1.5)' }, { filter: 'none' }], 155)
   } else {
     sound(accepted.judgment.word)
-    if (accepted.mark) balanceFinger = input.pointerId
-    else {
+    if (accepted.mark) {
+      if (fingers.has(input.pointerId)) balanceFinger = input.pointerId
+    } else {
       layouts = []
       balanceFinger = undefined
       // Ignore contacts made while the rescued circle was already closed,
       // including those delivered just after its successful resolution.
       if (received >= deadline) closed = { deadline, until: received }
+    }
+  }
+  if (deferred.length && accepted.preview((received - start) / 1000).limit > view.limit) {
+    const pending = deferred
+    deferred = []
+    pending.sort((a, b) =>
+      a.ms - b.ms || Number(a.input.action === 'boost') - Number(b.input.action === 'boost'))
+    for (const event of pending) {
+      if (!accepted || accepted.end) break
+      contact(event.ms, event.input)
     }
   }
   advance()
@@ -366,8 +415,14 @@ function frame() {
         (round.end.reason === 'time'
           ? clock - confirmedAt >= 5
           : clock - round.end.at - landingDelay >= 1)
-      paint(finalFrame)
-      // Commit only once, after the last successful landing frame.
+      // Validate the GPU at the first confirmed time-up frame. A fall still
+      // needs its successful landing. A later failure cannot undo a finish.
+      const checkpoint = !waiting && !preserved && round?.end?.reason === 'time'
+      paint(finalFrame || checkpoint)
+      if (checkpoint && round && !paused) {
+        preserved = true
+        preserve(round.end)
+      }
       if (finalFrame && round && !paused) result()
       lastFrame = now()
     }
@@ -394,11 +449,13 @@ $('#resume').onclick = () => {
   inputFloor = performance.now()
   start = inputFloor - clock * 1000
   contacts = closed = null
+  deferred = []
   controls = []
   paused = false
   $('#paused').hidden = true
   if (accepted && !accepted.end) playMusic()
-  paint()
+  paint(true)
+  if (!paused) (accepted ? boost : $('#standbyHome')).focus({ preventScroll: true })
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && paused && !$('#resume').hidden && $('#error').hidden) $('#resume').focus()
@@ -434,7 +491,7 @@ document.addEventListener('pointerdown', (e) => {
       targetDrag = 0
       return
     }
-    if (!e.isPrimary || !arena.contains(e.target)) return
+    if (!e.isPrimary || !arena.contains(e.target) || e.target.closest('#standby')) return
     const rect = arena.getBoundingClientRect()
     $('#guide').hidden = true
     $('#hint').textContent = labels.swipe
@@ -449,6 +506,7 @@ document.addEventListener('pointerdown', (e) => {
     }
     return
   }
+  if (e.target.closest('#aim')) return
   const layout = controls.findLast((item) => item.at <= ms)
   if (!layout) return
   const action = region(layout, e.clientX, e.clientY)
@@ -481,14 +539,18 @@ function release(e) {
     $('#hint').textContent = labels.longer
     return
   }
+  begin(launch, stamp(e))
+}
+function begin(launch, ms) {
   accepted = round = new Round(launch)
-  inputFloor = start = stamp(e)
+  inputFloor = start = ms
   round.phase = start / 1000
   round.drag = drag
   started()
   playMusic()
   sound('start')
   paint()
+  if (assisted && !paused) boost.focus({ preventScroll: true })
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
   document.addEventListener(event, (e) => {
@@ -502,8 +564,64 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
     }
     release(e)
   })
-$('#play').onclick = $('#again').onclick = () => show('game')
-$('#back').onclick = () => show('home')
+function standbyHome() {
+  if (screen === 'game' && !round && !paused) show('home')
+}
+$('#standbyHome').onclick = standbyHome
+$('#keysMode').onclick = () => {
+  gesture = null
+  targetDrag = 0
+  const help = $('#keysHelp')
+  help.hidden = !help.hidden
+  $('#keysMode').setAttribute('aria-expanded', String(!help.hidden))
+  if (!help.hidden) $('#startLeft').focus()
+}
+function alternative(key, ms) {
+  if (screen !== 'game' || paused || document.hidden || !draw || ms < inputFloor) return
+  if (!round) {
+    if (gesture || fingers.size || !['ArrowLeft', 'ArrowRight'].includes(key)) return
+    assisted = true
+    begin(swipe({ width: 1, dx: key === 'ArrowLeft' ? -0.5 : 0.5, dy: 0, duration: 0.125 }), ms)
+    return
+  }
+  if (key === 'b') {
+    if (boostFinger === undefined) contact(ms, { action: 'boost' })
+    return
+  }
+  const rect = layouts.findLast(layout => layout.at <= ms)?.rect
+  if (!rect || !round.mark || balanceFinger !== undefined || !['q', 'e', 'a', 'd'].includes(key)) return
+  // The player chooses the quadrant. Model a half-radius offset, never a
+  // perfect center hit. Use the same deadlines, scoring and miss penalty.
+  const side = key === 'q' || key === 'a' ? 1 : -1
+  const { outerRadius } = round.mark
+  const { x, y } = center({ side, lower: key === 'a' || key === 'd', outerRadius }, rect)
+  contact(ms, { action: 'tap', x: rect.left + x + side * outerRadius / 2, y: rect.top + y })
+}
+$('#startLeft').onclick = e => alternative('ArrowLeft', stamp(e))
+$('#startRight').onclick = e => alternative('ArrowRight', stamp(e))
+for (const button of document.querySelectorAll('[data-aim]'))
+  button.onclick = e => alternative(button.dataset.aim, stamp(e))
+boost.onclick = e => {
+  // Native pointer clicks already scored on pointerdown.
+  if (e.detail === 0 && !e.pointerType) alternative('b', stamp(e))
+}
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+  if (e.repeat && ['Enter', ' '].includes(e.key)) {
+    e.preventDefault()
+    return
+  }
+  if (screen !== 'game' || paused) return
+  if (e.key === 'Escape') return standbyHome()
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+  if (!(round ? ['b', 'q', 'e', 'a', 'd'] : ['ArrowLeft', 'ArrowRight']).includes(key)) return
+  e.preventDefault()
+  if (!e.repeat) alternative(key, stamp(e))
+})
+$('#play').onclick = $('#again').onclick = () => {
+  if (screen !== 'game' && draw && !paused) show('game')
+}
+$('#back').onclick = () => { if (screen === 'result') show('home') }
 function fail(key) {
   stopMusic()
   silence()

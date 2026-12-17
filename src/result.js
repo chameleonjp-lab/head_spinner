@@ -22,10 +22,28 @@ export function spinTrivia(lines, spins) {
 }
 
 export async function loadTrivia(lang) {
+  const controller = new AbortController()
+  let timer
+  const read = async () => {
+    const response = await fetch(new URL(`./trivia/${lang}.json`, import.meta.url), {
+      signal: controller.signal,
+    })
+    if (response.ok && !controller.signal.aborted) return response.json()
+  }
   try {
-    const response = await fetch(new URL(`./trivia/${lang}.json`, import.meta.url))
-    if (response.ok) return await response.json()
+    // Include a stalled body, even if the underlying reader ignores abort().
+    return await Promise.race([
+      read(),
+      new Promise(resolve => {
+        timer = setTimeout(() => {
+          resolve()
+          controller.abort()
+        }, 2500)
+      }),
+    ])
   } catch {
     // Optional copy. Never delay startup or fall back to another language.
+  } finally {
+    clearTimeout(timer)
   }
 }

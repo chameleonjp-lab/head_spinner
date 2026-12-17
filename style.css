@@ -833,3 +833,38 @@ dialog textarea {
 #trivia:lang(ja) { word-break: auto-phrase; }
 
 #error a { color: var(--lime); padding: 12px; }
+
+#standby {
+  position: absolute;
+  inset: 0 4% auto;
+  display: flex;
+  justify-content: space-between;
+  z-index: 1;
+  pointer-events: none;
+}
+#standby button, #keysHelp { pointer-events: auto; }
+#standby button { font-size: 14px; max-width: 49%; overflow-wrap: anywhere; }
+#keysHelp {
+  position: absolute;
+  inset: 48px 0 auto;
+  max-height: 38dvh;
+  overflow: auto;
+  background: #10161bf5;
+  border-radius: 12px;
+  border: 1px solid #677645;
+  font-size: 15px;
+  line-height: 1.4;
+  padding: 12px;
+}
+#keysHelp button { margin: 9px 4px 0; width: 36%; font-size: 22px; }
+footer:has(#aim:not([hidden])) {
+  grid-template-columns: 1fr 132px;
+  gap: 8px;
+  padding: 2px 3%;
+}
+#aim { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+#aim button { padding: 3px; font-size: 16px; width: 64px; }
+footer:has(#aim:not([hidden])) #boost { padding: 4px; font-size: 17px; }
+footer:has(#aim:not([hidden])) #boost:after { content: none; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#game button:focus-visible { outline: 3px solid #76eaff; outline-offset: 1px; }

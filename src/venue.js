@@ -299,15 +299,19 @@ export function venue(canvas) {
     stamp = -1,
     n,
     m
-  return (round, t, fast) => {
+  return (round, t, fast, refresh = false) => {
     const level = venueIndex(round?.spins ?? 0)
     const tick = level && !reduce.matches ? Math.floor(t * (fast ? 5 : 30)) : 0
     const scale = fast ? 0.7 : 1
     const w = Math.round(canvas.clientWidth * scale),
       h = Math.round(canvas.clientHeight * scale)
-    if (previous === level && stamp === tick && w === canvas.width && h === canvas.height) return
+    if (gl.isContextLost() || !w || !h) throw Error('WebGL2')
+    const resized = w !== canvas.width || h !== canvas.height
+    // Refresh even a cached, motionless room on resume and before saving.
+    const check = refresh || previous !== level || resized
+    if (!check && stamp === tick) return false
     stamp = tick
-    if (w !== canvas.width || h !== canvas.height) {
+    if (resized) {
       canvas.width = w
       canvas.height = h
       gl.viewport(0, 0, w, h)
@@ -331,5 +335,8 @@ export function venue(canvas) {
     gl.enable(gl.BLEND)
     gl.drawArrays(gl.TRIANGLES, n, 6 + m)
     gl.disable(gl.BLEND)
+    // The dancer uses a separate context and cannot observe these errors.
+    if (gl.isContextLost() || (check && gl.getError() !== gl.NO_ERROR)) throw Error('WebGL2')
+    return check
   }
 }

@@ -1,11 +1,156 @@
 const assert = require('node:assert/strict')
 const pw = require('playwright')
+async function recovery(a, c, base) {
+  await a.goto(base)
+  await a.waitForSelector('#play:enabled')
+  await a.evaluate(async () => {
+    const menu = await import('./src/menu.js')
+    const keys = ['head-spinner.bestTurns', 'head-spinner.bestPoints']
+    const { getItem, setItem } = Storage.prototype
+    window.attempts = []
+    window.block = []
+    window.deny = []
+    Storage.prototype.getItem = function (k) {
+      if (deny.includes(k)) throw new DOMException('blocked', 'SecurityError')
+      return getItem.call(this, k)
+    }
+    Storage.prototype.setItem = function (k, v) {
+      if (keys.includes(k)) attempts.push(+v)
+      if (block.includes(k)) throw new DOMException('full', 'QuotaExceededError')
+      setItem.call(this, k, v)
+    }
+    window.settle = async () => {
+      for (const key of keys) if (navigator.locks) await navigator.locks.request(key, () => {})
+    }
+    window.playRound = async (spins, score) => {
+      menu.reset()
+      menu.started()
+      menu.finished({ spins, score, reason: 'fall' })
+      await settle()
+    }
+    window.state = () => ({
+      disk: keys.map(k => +getItem.call(localStorage, k)),
+      home: ['.bestTurns', 'strong'].map(s => +document.querySelector('#home ' + s).textContent),
+      result: ['.bestTurns', 'strong'].map(s => +document.querySelector('#result ' + s).textContent),
+      badges: [!turnRecord.hidden, !record.hidden],
+      warning: !storageWarning.hidden,
+    })
+  })
+  const check = async (disk, home, badges, warning) => {
+    const actual = await a.evaluate(() => state())
+    console.log(actual)
+    assert.deepEqual(actual, { disk, home, result: home, badges, warning })
+  }
+  const both = [true, true], none = [false, false]
+  await a.evaluate(() => playRound(6, 1200))
+  await check([6, 1200], [6, 1200], both, false)
+  await a.evaluate(() => {
+    window.block = ['head-spinner.bestTurns', 'head-spinner.bestPoints']
+    return playRound(12, 2600)
+  })
+  await check([6, 1200], [12, 2600], none, true)
+  await a.evaluate(() => {
+    window.block = []
+    return playRound(10, 2200)
+  })
+  await check([12, 2600], [12, 2600], none, false)
+  await a.evaluate(() => playRound(12, 2600))
+  await check([12, 2600], [12, 2600], none, false)
+  await a.evaluate(() => playRound(13, 2900))
+  await check([13, 2900], [13, 2900], both, false)
+
+  // Keep the two errors independent. A denied read must never authorize a write.
+  await a.evaluate(() => {
+    window.attempts = []
+    window.deny = ['head-spinner.bestTurns']
+    window.block = ['head-spinner.bestPoints']
+    return playRound(14, 3000)
+  })
+  await check([13, 2900], [14, 3000], none, true)
+  assert.deepEqual(await a.evaluate(() => attempts), [3000])
+  await a.evaluate(() => {
+    window.deny = []
+    return playRound(15, 3000)
+  })
+  await check([15, 2900], [15, 3000], [true, false], true)
+  await c.goto(base)
+  await c.waitForSelector('#play:enabled')
+  await c.evaluate(() => localStorage.setItem('head-spinner.bestPoints', '3100'))
+  await a.waitForFunction(() => state().home[1] === 3100)
+  await check([15, 3100], [15, 3100], [true, false], false)
+
+  // The first confirmed timeout draw can precede presentation by several seconds.
+  await a.evaluate(async () => {
+    const m = await import('./src/menu.js')
+    m.reset()
+    m.started()
+    window.block = []
+    window.attempts = []
+    document.querySelector('#result .share').disabled = false
+    window.end = Object.freeze({ reason: 'time', spins: 16, score: 3200 })
+    m.preserve(end)
+    m.preserve(end)
+    await settle()
+  })
+  assert.deepEqual(await a.evaluate(() => state().disk), [16, 3200])
+  assert(await a.evaluate(() =>
+    trivia.hidden && portrait.hidden && !trivia.textContent && record.hidden && turnRecord.hidden &&
+    !document.querySelector('#result .share').disabled && document.querySelector('#result').hidden))
+  await c.waitForFunction(() => document.querySelector('#home .bestTurns').textContent === '16')
+  await a.evaluate(async () => {
+    const m = await import('./src/menu.js')
+    m.finished(end)
+    await settle()
+  })
+  await check([16, 3200], [16, 3200], both, false)
+  assert.deepEqual(await a.evaluate(() => attempts.slice().sort((a, b) => a - b)), [16, 3200])
+
+  // A failed checkpoint must not write again or lose the successful badge at presentation.
+  await a.evaluate(async () => {
+    const m = await import('./src/menu.js')
+    m.reset()
+    m.started()
+    window.attempts = []
+    window.block = ['head-spinner.bestTurns']
+    const next = Object.freeze({ reason: 'time', spins: 17, score: 3300 })
+    m.preserve(next)
+    await settle()
+    window.block = []
+    m.finished(next)
+    m.finished(next)
+    await settle()
+    dispatchEvent(new Event('pageshow'))
+  })
+  await check([16, 3300], [17, 3300], [false, true], true)
+  assert.deepEqual(await a.evaluate(() => attempts.slice().sort((a, b) => a - b)), [17, 3300])
+  // A settings error and a best error must each be cleared by their own recovery.
+  await a.evaluate(async () => {
+    const { save } = await import('./src/services.js')
+    window.block = ['head-spinner.volume']
+    save('volume', 24)
+    window.block = []
+    await playRound(17, 3300)
+  })
+  await check([17, 3300], [17, 3300], none, true)
+  await a.evaluate(async () => (await import('./src/services.js')).save('volume', 24))
+  await check([17, 3300], [17, 3300], none, false)
+  // A warning from countStart has no best key and must survive best recovery.
+  await a.evaluate(() => {
+    dispatchEvent(new Event('storageunavailable'))
+    return playRound(18, 3400)
+  })
+  await check([18, 3400], [18, 3400], both, true)
+  await a.evaluate(() => {
+    localStorage.removeItem('head-spinner.bestPoints')
+    localStorage.removeItem('head-spinner.bestTurns')
+  })
+}
 async function test(engine) {
   const b = await pw[engine].launch(
     engine === 'webkit' && process.env.WK ? { executablePath: process.env.WK } : {},
   )
   try {
-    const context = await b.newContext({ locale: 'ja' })
+    const context = await b.newContext({ locale: 'ja', serviceWorkers: 'block' })
     // Storage races use menu.finished directly. Freeze only the unrelated
     // continuous home animation while the two real tabs exchange events.
     await context.route('**/src/app.js', async (route) => {
@@ -15,6 +160,8 @@ async function test(engine) {
         body: source.replaceAll('requestAnimationFrame(frame)', ''),
       })
     })
+    await context.route('**/*', route =>
+      new URL(route.request().url()).origin === 'http://127.0.0.1:3000' ? route.fallback() : route.abort())
     const base = 'http://127.0.0.1:3000/' + (process.argv[3] || '')
     const [a, c] = await Promise.all([context.newPage(), context.newPage()])
     await context.addInitScript(() => {
@@ -44,6 +191,7 @@ async function test(engine) {
       assert.deepEqual(value.slice(0, 2), [String(expected), String(expected)])
       return value
     }
+    await recovery(a, c, base)
     for (const order of ['high', 'low', 'race']) {
       await Promise.all(
         [a, c].map(async (p) => {
@@ -156,6 +304,7 @@ async function test(engine) {
         ),
       )
     }
+    console.log(engine, b.version(), 'storage recovery, checkpoint, two tabs, denied access PASS')
   } finally {
     await b.close()
   }

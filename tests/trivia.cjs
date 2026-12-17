@@ -218,12 +218,14 @@ async function run() {
         body: 'window.starts = 0; export function countStart() { window.starts++ }',
       }),
     )
+    // Keep the production frame loop. Removing it changes when Chromium
+    // schedules asynchronous canvas encoding on the otherwise static result.
     await p.route('**/app.js', async (route) => {
       const src = await (await route.fetch()).text()
       await route.fulfill({
         contentType: 'text/javascript',
         body:
-          src.replaceAll('requestAnimationFrame(frame)', '') +
+          src +
           `
           window.demo = (spins, score=spins*190) => {
             reset()

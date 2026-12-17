@@ -90,7 +90,9 @@ export async function scoreCard(end, labels, url, onPortrait) {
   text(url.replace(/^https:\/\//, ''), 'bold 26px sans-serif', '#b2c8cc', 71, 568, 489)
   try {
     return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => resolve(null), 4000)
+      // A busy browser can resume encoding just after 4 s. Keep the text
+      // fallback bounded, and let menu.js reject a superseded presentation.
+      const timer = setTimeout(() => resolve(null), 6000)
       try {
         canvas.toBlob(blob => {
           clearTimeout(timer)

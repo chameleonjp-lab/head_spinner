@@ -208,10 +208,33 @@
         problem.hidden = false
         retry.focus()
       }
-      const watchdog = setTimeout(bootError, 12000)
+      // Keep the normal stall limit. Credit completed imports only, for at most 24 s total.
+      const started = performance.now()
+      let watchdog = setTimeout(bootError, 12000)
+      function progress() {
+        const elapsed = performance.now() - started
+        if (!watchdog || elapsed < 4000 || !problem.hidden) return
+        clearTimeout(watchdog)
+        watchdog = setTimeout(bootError, Math.min(12000, 24000 - elapsed))
+      }
+      async function boot() {
+        // Fetch independent dependencies concurrently through the same import map.
+        // Leave UI initialization and audio settings to app.js in their original order.
+        if (document.querySelector('script[type="importmap"]') && location.pathname.startsWith('/head_spinner/')) {
+          const modules = ['stage', 'card', 'model', 'pose', 'choreography', 'light', 'result',
+            'game', 'sparks', 'cheer', 'venue', 'services', 'i18n', 'fanfare']
+          for (const name of modules) {
+            import('./src/' + name + '.js').then(progress, bootError)
+          }
+        }
+        await import('./src/app.js')
+      }
       if (!HTMLScriptElement.supports?.('importmap') || !document.querySelector('link[rel="stylesheet"]').sheet)
         bootError()
-      else import('./src/app.js').catch(bootError).finally(() => clearTimeout(watchdog))
+      else boot().catch(bootError).finally(() => {
+        clearTimeout(watchdog)
+        watchdog = null
+      })
     </script>
   </body>
 </html>

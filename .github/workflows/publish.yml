@@ -42,8 +42,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::Missing HEAD_SPINNER_RELEASE. The scheduled site check remains active."
-            exit 1
+            echo "::warning::Missing HEAD_SPINNER_RELEASE. No direct dispatch. Waiting for the scheduled site check."
+            exit 0
           fi
           for attempt in 1 2 3; do
             head=$(git ls-remote --exit-code https://github.com/chameleonjp-lab/head_spinner.git refs/heads/main | cut -f1)
@@ -56,8 +56,7 @@ jobs:
             fi
             if [[ "$attempt" != 3 ]]; then sleep 10; fi
           done
-          echo "::error::Check the expiry and Actions permission of HEAD_SPINNER_RELEASE."
-          exit 1
+          echo "::warning::Direct dispatch failed three times. Check HEAD_SPINNER_RELEASE. Waiting for the scheduled site check."
       - name: Confirm publication on chameleonjp.com
         if: steps.revision.outputs.current == 'true'
         run: |
@@ -66,6 +65,7 @@ jobs:
           while (( SECONDS < deadline )); do
             if python3 - "$REVISION" <<'PY'
           import hashlib, json, subprocess, sys, tempfile, urllib.request, time
+          from concurrent.futures import ThreadPoolExecutor
           sha = sys.argv[1]
           site = 'https://chameleonjp.com/head_spinner/'
           def read(path):
@@ -92,9 +92,21 @@ jobs:
           check(files == manifest['files'] and 'assets/head-spinner-share.jpg' in files)
           for suffix in [query, '']:
               check(read('release.json'+suffix) == raw)
-              for path, digest in files.items():
-                  check(hashlib.sha256(read(path+suffix)).hexdigest() == digest)
-              check(hashlib.sha256(read(suffix)).hexdigest() == files['index.html'])
+              # HTML may be current while the exact URLs used by its import map are still stale.
+              html = read('index.html' + suffix)
+              check(hashlib.sha256(html).hexdigest() == files['index.html'])
+              paths = [(p + suffix, d) for p, d in files.items() if p != 'index.html']
+              paths.append((suffix, files['index.html']))
+              for p, d in files.items():
+                  if p.endswith(('.js', '.css')):
+                      versioned = p + '?v=' + d
+                      check(versioned.encode() in html)
+                      paths.append((versioned + ('&' + suffix[1:] if suffix else ''), d))
+              def matches(item):
+                  path, digest = item
+                  return hashlib.sha256(read(path)).hexdigest() == digest
+              with ThreadPoolExecutor(max_workers=4) as pool:
+                  check(all(pool.map(matches, paths)))
               print('refresh' if suffix else 'ordinary',sha,len(files))
           PY
                       then exit 0; fi

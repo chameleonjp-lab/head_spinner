@@ -44,7 +44,7 @@
 
 公開側でも対象が検査済みの main であることを確認します。差分がある場合は gh-pages を使って配信し、公開後に全ファイルを照合します。直接の通知が失敗した場合に備え、公開側でも5分間隔の定期確認を設定しています。GitHubの混雑などで遅れる場合があります。
 
-「Publish verified Head Spinner」の通知に失敗したら、ゲーム側の Actions シークレット `HEAD_SPINNER_RELEASE` の期限と権限を確認します。対象は `chameleonjp-lab/chameleonjp-home-pages` だけで、Actions の読み書きと標準の Metadata 読み取りを使用します。更新後、失敗した通知を再実行できます。鍵の値をソース、ログ、コメントに書かないでください。
+「Publish verified Head Spinner」の通知に失敗したら、ゲーム側の Actions シークレット `HEAD_SPINNER_RELEASE` の期限と権限を確認します。対象は `chameleonjp-lab/chameleonjp-home-pages` だけで、Actions の読み書きと標準の Metadata 読み取りを使用します。直接通知の設定がない場合、または3回とも失敗した場合は警告を出し、公開側の定期確認による反映を待ちます。通知の成否にかかわらず、配信記録、全ファイル、画面が読み込む版付きURLを通常取得と更新確認の両方で照合します。期限内に一致しない場合は失敗します。設定を直した後に失敗した通知を再実行できます。鍵の値をソース、ログ、コメントに書かないでください。
 
 ## 開発検査
 

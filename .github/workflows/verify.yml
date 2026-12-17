@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: chameleonjp-lab/chameleonjp_lab
-          ref: 4817729a06e0bf182b3ae3c34727506359455f5f
+          ref: bf28d5d74776249490a8dfe08cd803853bbb5b21
           path: .work/lab
           persist-credentials: false
       - name: Verify input through the browser

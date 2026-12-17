@@ -219,9 +219,9 @@
       }
       async function boot() {
         // Fetch independent dependencies concurrently through the same import map.
-        // Leave UI initialization and audio settings to app.js in their original order.
+        // Load the menu (the first app dependency) early so its storage import can advance.
         if (document.querySelector('script[type="importmap"]') && location.pathname.startsWith('/head_spinner/')) {
-          const modules = ['stage', 'card', 'model', 'pose', 'choreography', 'light', 'result',
+          const modules = ['menu', 'stage', 'card', 'model', 'pose', 'choreography', 'light', 'result',
             'game', 'sparks', 'cheer', 'venue', 'services', 'i18n', 'fanfare']
           for (const name of modules) {
             import('./src/' + name + '.js').then(progress, bootError)

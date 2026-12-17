@@ -31,7 +31,7 @@ async function run() {
         requests.push(key + url.search)
         if (scenario === 'offline' && key === 'src/services.js') return route.abort()
         if (scenario === 'progress') {
-          if (key === 'src/stage.js') await new Promise(resolve => setTimeout(resolve, 6300))
+          if (key === 'src/starts.js') await new Promise(resolve => setTimeout(resolve, 6400))
           if (key === 'assets/head.bin') await new Promise(resolve => setTimeout(resolve, 6300))
         }
         const stale = key === scenario && (!url.search || key === 'index.html')
@@ -54,7 +54,7 @@ async function run() {
         requests: requests.filter(k => k.includes('.js?') || k.endsWith('.js')) }
       if (scenario === 'progress') {
         assert(requests.some(u => u.startsWith('src/stage.js?v=')))
-        for (const key of ['src/app.js','src/stage.js','assets/head.bin'])
+        for (const key of ['src/app.js','src/menu.js','src/starts.js','src/stage.js','assets/head.bin'])
           assert.equal(requests.filter(u => u.split('?')[0] === key).length, 1, key)
       }
       rows.push(row)

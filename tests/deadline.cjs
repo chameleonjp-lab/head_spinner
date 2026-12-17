@@ -65,6 +65,8 @@ async function run() {
       console.log(engine, key, JSON.stringify(row))
     }
     const { A, B, C, D } = cases
+    assert.equal(A.score, 24960, 'every visual center must receive all 150 accuracy points')
+    assert.equal(C.score, 24495)
     assert.deepEqual(B, A)
     assert.deepEqual(cases.frame, A)
     assert.deepEqual(cases.edge.outcome, A.outcome)

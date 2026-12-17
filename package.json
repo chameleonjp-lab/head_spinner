@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/game.js && node tests/contacts.js && node tests/arena.js && node tests/timed.js && node tests/pose.js && node tests/landing.js && node tests/support.js && node tests/services.js && node tests/finale.js && node tests/trivia.js && node tools/runtime-map.mjs",
+    "test": "node tests/game.js && node tests/contacts.js && node tests/audio-lifecycle.js && node tests/arena.js && node tests/timed.js && node tests/pose.js && node tests/landing.js && node tests/support.js && node tests/services.js && node tests/finale.js && node tests/trivia.js && node tools/runtime-map.mjs",
     "browser": "node tests/browser.cjs",
     "verify": "npm test && node tests/all.cjs"
   }

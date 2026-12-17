@@ -117,10 +117,17 @@ function unlock() {
         .catch(() => {})
   } catch {}
 }
-function stop(node) {
-  if (!node) return
+// A cancelled voice never runs onended. Disconnect its gain on both paths.
+const gains = new WeakMap()
+function releaseNode(node) {
   node.onended = null
   node.disconnect()
+  gains.get(node)?.disconnect()
+  gains.delete(node)
+}
+function stop(node) {
+  if (!node) return
+  releaseNode(node)
   try {
     node.stop()
   } catch {}
@@ -157,20 +164,22 @@ export function silence() {
 export function sound(event) {
   if (!ctx || !audible()) return
   try {
+    if (!tones[event] && !calls.get(event)) return
     const gain = ctx.createGain(),
       t = ctx.currentTime
     gain.connect(ctx.destination)
     if (!tones[event]) {
       const clip = calls.get(event)
-      if (!clip) return
       stop(voice)
       voice = ctx.createBufferSource()
       voice.buffer = clip
       gain.gain.value = volume.value * 0.01
       voice.connect(gain)
-      voice.onended = () => {
-        gain.disconnect()
-        voice = null
+      const source = voice
+      gains.set(source, gain)
+      source.onended = () => {
+        releaseNode(source)
+        if (voice === source) voice = null
       }
       voice.start()
       return
@@ -189,9 +198,10 @@ export function sound(event) {
     }
     gain.gain.exponentialRampToValueAtTime(0.0001, t + d)
     osc.connect(gain)
+    gains.set(osc, gain)
     osc.onended = () => {
-      gain.disconnect()
-      effect = null
+      releaseNode(osc)
+      if (effect === osc) effect = null
     }
     osc.start()
     osc.stop(t + d)
@@ -208,10 +218,12 @@ function detach(song) {
   song.gain.disconnect()
   song.node = null
 }
+let suspending
 function startLoop(song) {
   if (
     !song ||
     song !== music ||
+    suspending?.context === ctx ||
     !song.playing ||
     !audible() ||
     !song.buffer ||
@@ -233,6 +245,7 @@ function startLoop(song) {
     }
     node.start(0, song.offset)
     song.node = node
+    song.lastClock = undefined
     song.started = ctx.currentTime
   } catch {
     // A failed start leaves the decoded buffer available to the watchdog.
@@ -329,15 +342,23 @@ setInterval(() => {
   if (ctx?.state !== 'running') unlock()
   if (!ctx) return
   const current = ctx.currentTime
-  if (music.node && current === music.lastClock) {
+  if (music.node && ctx.state === 'running' && current === music.lastClock) {
     detach(music)
     // WebKit may report running even though the rendering clock stalled.
-    ctx
-      .suspend()
-      .then(() => {
-        if (music?.playing) unlock()
-      })
-      .catch(() => {})
+    // A running context can stay 'running' until suspend actually completes.
+    // Block simultaneous taps from allocating a replacement in that interval.
+    const attempt = (suspending = { context: ctx })
+    const finish = () => {
+      if (suspending !== attempt) return
+      clearTimeout(timer)
+      suspending = null
+      if (ctx !== attempt.context || !music?.playing || !audible()) return
+      unlock()
+      startLoop(music)
+    }
+    const timer = setTimeout(finish, 2000)
+    try { ctx.suspend().then(finish, finish) } catch { finish() }
+    return
   }
   music.lastClock = current
   startLoop(music)

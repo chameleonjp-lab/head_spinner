@@ -96,7 +96,7 @@ export async function scoreCard(end, labels, url, onPortrait) {
       try {
         canvas.toBlob(blob => {
           clearTimeout(timer)
-          resolve(blob)
+          resolve(blob?.size && blob.type === 'image/png' ? blob : null)
         }, 'image/png')
       } catch (error) {
         clearTimeout(timer)

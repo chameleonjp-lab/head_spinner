@@ -231,7 +231,8 @@ function paint(finalFrame = false) {
     if (!marker.hidden && !missed) {
       rect = arena.getBoundingClientRect()
       const { x, y } = center(m, rect)
-      marker.style.cssText = `--tint:${palette[venueIndex(view.spins)]};left:${x}px;top:${y}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}`
+      // Position the bounds directly. WebKit rounds percentage translations on odd diameters.
+      marker.style.cssText = `--tint:${palette[venueIndex(view.spins)]};left:${x - m.outerRadius}px;top:${y - m.outerRadius}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}`
       marker.firstElementChild.style.width = marker.firstElementChild.style.height =
         2 * m.innerRadius + 'px'
     }

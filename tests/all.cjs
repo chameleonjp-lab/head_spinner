@@ -21,6 +21,7 @@ for (const engine of ['chromium', 'webkit'])
     'locales',
     'deadline',
     'controls',
+    'in-app',
     'release',
     'audio-memory',
   ]) {

@@ -9,6 +9,7 @@ async function loadModel() {
     const response = await fetch(new URL('../assets/head.bin', import.meta.url), {
       signal: controller.signal,
       cache: 'no-cache',
+      priority: 'high',
     })
     if (!response.ok) throw Error(String(response.status))
     return response.arrayBuffer()
@@ -36,7 +37,9 @@ async function loadModel() {
   if (hash >>> 0 !== 424038383) throw Error('corrupt')
   return bytes
 }
-let modelBytes
+// Start alongside independent imports on the published path. Preserve the
+// failure for stage() even if the request settles before the menu loads.
+const modelBytes = loadModel().then(bytes => ({ bytes }), error => ({ error }))
 export async function stage(canvas, portrait = false) {
   const gl = canvas.getContext('webgl2', {
     alpha: true,
@@ -51,7 +54,9 @@ export async function stage(canvas, portrait = false) {
   const software = !gl || needsRoom ? await import('./software.js') : null
   const render = gl ? gpuRenderer(gl, canvas, portrait) : software.rasterizer(canvas)
   const room = needsRoom ? software.backdrop(background) : roomGL
-  const model = dancer(await (modelBytes ??= loadModel()))
+  const { bytes, error } = await modelBytes
+  if (error) throw error
+  const model = dancer(bytes)
   const shadows = Array.from({ length: 6 }, () => {
     const el = document.createElement('i')
     canvas.before(el)

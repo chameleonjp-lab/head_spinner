@@ -27,6 +27,7 @@ export async function loadTrivia(lang) {
   const read = async () => {
     const response = await fetch(new URL(`./trivia/${lang}.json`, import.meta.url), {
       signal: controller.signal,
+      priority: 'low',
     })
     if (response.ok && !controller.signal.aborted) return response.json()
   }

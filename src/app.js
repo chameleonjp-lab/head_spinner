@@ -82,6 +82,15 @@ const now = () => performance.now() * 0.001
 // DOMHighResTimeStamp, including older Safari's epoch-based events.
 const stamp = (e) => (e.timeStamp > 1e12 ? e.timeStamp - performance.timeOrigin : e.timeStamp)
 const landscape = () => matchMedia('(orientation:landscape) and (pointer:coarse)').matches
+const viewport = window.visualViewport
+function fitGame() {
+  // Some in-app toolbars resize only the visual viewport. Leave pinch zoom alone.
+  const limit = viewport?.scale === 1 && viewport.height > 0 ? Math.floor(viewport.height) + 'px' : ''
+  const style = $('#game').style
+  if (style.maxHeight === limit) return false
+  style.maxHeight = limit
+  return true
+}
 function show(id) {
   screen = id
   effects(null)
@@ -117,6 +126,7 @@ function show(id) {
     if (draw) $('#play').focus()
   }
   if (id === 'game') {
+    fitGame()
     $('#hint').textContent = labels.swipe
     bonus.textContent = '+' + BONUS_SECONDS + ' ' + labels.seconds
     $('#goal').textContent =
@@ -466,15 +476,36 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
 })
 window.addEventListener('pagehide', pause)
-window.addEventListener('resize', () => {
-  gesture = null
-  targetDrag = 0
+// A launch is measured in horizontal client pixels per arena width. A toolbar
+// can change the height repeatedly without changing that frame of reference.
+function sameLane(g, rect) {
+  return rect.width === g.width && rect.left === g.left && rect.height > 0 &&
+    g.scale === viewport?.scale && !landscape() && !document.hidden
+}
+function resize() {
+  if (gesture && !sameLane(gesture, arena.getBoundingClientRect())) {
+    gesture = null
+    targetDrag = 0
+  }
   if (screen === 'result') return fitResult()
   if (landscape() || paused) pause()
   else {
     advance()
     paint()
   }
+}
+window.addEventListener('resize', () => {
+  if (screen === 'game') fitGame()
+  resize()
+})
+viewport?.addEventListener('resize', () => {
+  if (screen === 'game' && (fitGame() || gesture)) resize()
+})
+window.addEventListener('blur', () => {
+  if (screen !== 'game' || round) return
+  clearFingers()
+  gesture = null
+  targetDrag = 0
 })
 document.addEventListener('pointerdown', (e) => {
   const ms = stamp(e)
@@ -497,16 +528,24 @@ document.addEventListener('pointerdown', (e) => {
     }
     if (!e.isPrimary || !arena.contains(e.target) || e.target.closest('#standby')) return
     const rect = arena.getBoundingClientRect()
+    if (!rect.width || !rect.height || landscape()) return
+    try {
+      arena.setPointerCapture(e.pointerId)
+    } catch {
+      // The host may already have taken this pointer. Never start on its late up.
+      fingers.delete(e.pointerId)
+      return
+    }
     $('#guide').hidden = true
     $('#hint').textContent = labels.swipe
-    arena.setPointerCapture(e.pointerId)
     gesture = {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
       at: ms,
       width: rect.width,
-      height: rect.height,
+      left: rect.left,
+      scale: viewport?.scale,
     }
     return
   }
@@ -535,7 +574,7 @@ function release(e) {
   gesture = null
   targetDrag = 0
   const rect = arena.getBoundingClientRect()
-  if (e.type !== 'pointerup' || rect.width !== g.width || rect.height !== g.height) return
+  if (e.type !== 'pointerup' || !sameLane(g, rect)) return
   const launch = swipe({
     width: g.width,
     dx: e.clientX - g.x,
@@ -561,14 +600,9 @@ function begin(launch, ms) {
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
   document.addEventListener(event, (e) => {
-    if (event === 'lostpointercapture') {
-      if (stamp(e) < fingers.get(e.pointerId)) return
-      if (gesture?.id === e.pointerId) {
-        gesture = null
-        targetDrag = 0
-      }
-      return
-    }
+    // Only the standby swipe owns capture. A held balance/boost contact
+    // during a round still needs its physical up or cancel.
+    if (event === 'lostpointercapture' && round) return
     release(e)
   })
 function standbyHome() {

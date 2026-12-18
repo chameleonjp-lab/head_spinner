@@ -177,7 +177,7 @@ async function run(engine) {
         spins +
         ' 回転 · ' +
         score +
-        ' 点\nhttps://chameleonjp.com/head_spinner/',
+        ' 点\n#ヘッドスピナー\nhttps://chameleonjp.com/head_spinner/',
     })
     const png = await p.evaluate(
       () =>

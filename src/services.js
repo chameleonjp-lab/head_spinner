@@ -75,7 +75,7 @@ export function shareText(labels, result) {
     result == null
       ? labels.hook
       : result.spins + ' ' + labels.spinUnit(result.spins) + ' · ' + result.score + ' ' + labels.pointUnit(result.score)
-  return labels.title + '\n' + message
+  return labels.title + '\n' + message + '\n#ヘッドスピナー'
 }
 export function shareUrl(text, url) {
   return 'https://twitter.com/intent/tweet?' + new URLSearchParams({ text, url })

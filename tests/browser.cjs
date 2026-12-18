@@ -54,6 +54,12 @@ async function run(engine) {
   }))
   const ev = (delta) => p.evaluate((d) => tick(d), delta)
   const shown = (s) => p.isVisible(s)
+  const checkShare = async () => {
+    const text = await p.inputValue('dialog textarea')
+    const intent = new URL(await p.getAttribute('dialog a[target="_blank"]', 'href'))
+    assert(text.endsWith('\n#ヘッドスピナー\nhttps://chameleonjp.com/head_spinner/'))
+    assert.equal(text, intent.searchParams.get('text') + '\n' + intent.searchParams.get('url'))
+  }
   const snap = async (name) => p.screenshot({ path: '.work/' + engine + '-' + name + '.png' })
   const press = async (s) => {
     await p.tap(s)
@@ -230,6 +236,7 @@ async function run(engine) {
       await press('#result .share')
       assert((await p.getAttribute('textarea', 'aria-label')).includes('コピー'))
       assert((await p.inputValue('textarea')).includes(await text('#result output')))
+      await checkShare()
       await p.tap('dialog > button')
     }
     await press('#back')
@@ -241,7 +248,7 @@ async function run(engine) {
     assert.equal(await p.getAttribute('html', 'lang'), id)
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth))
     await p.tap('#home .share')
-    assert((await p.inputValue('textarea')).endsWith('\nhttps://chameleonjp.com/head_spinner/'))
+    await checkShare()
     await p.tap('dialog > button')
   }
   await p.selectOption('#language', 'ja')

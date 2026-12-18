@@ -10,9 +10,14 @@ for (const [id, labels] of Object.entries(languages)) {
   assert.equal(locale(null, [id]), id)
   const text = shareText(labels, { score: 17, spins: 3 })
   const url = 'https://example.invalid/?a=4&b=9'
-  const intent = new URL(shareUrl(text, url))
-  assert.equal(intent.searchParams.get('url'), url)
-  assert.equal(intent.searchParams.get('text'), text)
+  for (const body of [shareText(labels, null), text]) {
+    assert.equal(body.match(/#ヘッドスピナー/g)?.length, 1)
+    assert(body.endsWith('\n#ヘッドスピナー'))
+    const intent = new URL(shareUrl(body, url))
+    assert.equal(intent.hash, '')
+    assert.equal(intent.searchParams.get('url'), url)
+    assert.equal(intent.searchParams.get('text'), body)
+  }
   assert(text.includes('17 ' + labels.pts) && text.includes('3 ' + (id === 'ru' ? 'оборота' : labels.unit)))
   assert(!shareText(labels, null).includes('17'))
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { tier } from '../src/result.js'
 import { fanfare, renderCue } from '../src/fanfare.js'
-import { victoryPose, finishPose } from '../src/choreography.js'
+import { victoryPose } from '../src/choreography.js'
 import { pose, sub, dot, unit } from '../src/pose.js'
 import { dancer } from '../src/model.js'
 import { id } from '../src/services.js'
@@ -54,20 +54,4 @@ for (const home of [true, false]) {
   }
   console.log('elbow flexion', home ? 'home' : 'swipe', Math.min(...angles), Math.max(...angles))
 }
-for (const spins of [12, 70, 110, 175, 251, 400]) {
-  const land = pose({ end: {}, time: 4, turns: 0.13, speed: 0 }, 5)
-  for (let i = 0; i <= 120; i++) {
-    const p = finishPose(land, 1 + i / 30, spins, false)
-    const { vertices: v } = mesh(p)
-    let low = Infinity
-    for (let j = 0; j < v.length; j += 9) {
-      low = Math.min(low, v[j + 1])
-      assert(
-        Math.abs(v[j]) <
-          113 / (1 - 0.24 * Math.min(1, i / 30) - 0.12 * Math.min(1, Math.max(0, i / 30 - 2.65))),
-      )
-    }
-    assert(Math.abs(low) < 0.002, [spins, i, low].join(' '))
-  }
-}
-console.log('25 tiers, finale contact, starts PASS')
+console.log('25 result tiers, pose contact, starts PASS')

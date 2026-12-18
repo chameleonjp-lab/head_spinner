@@ -1,5 +1,4 @@
 import { venue, palette, venueIndex } from './venue.js'
-import { finishPose } from './choreography.js'
 import { pose } from './pose.js'
 import { dancer } from './model.js'
 import { lighting } from './light.js'
@@ -87,12 +86,7 @@ export async function stage(canvas, portrait = false) {
     // Alternate symmetric overscan to invalidate it, compensating in the projection below.
     parity = 1 - parity
     let pixels = Math.min(w / (home ? 186 : 226), h / (home ? 197 : 219))
-    let p = still ?? pose(round, time, drag, home)
-    if (round?.end?.reason === 'time' && time > round.time + 1) {
-      const t = Math.min(5,time - round.time)
-      p = finishPose(p,t,round.end.spins,matchMedia('(prefers-reduced-motion: reduce)').matches)
-      pixels *= 1 - .24 * Math.min(1,t-1) - .12 * Math.max(0, Math.min(1, t-3.65))
-    }
+    const p = still ?? pose(round, time, drag, home)
     const mesh = model(p)
     const { vertices } = mesh
     let origin = -0.76

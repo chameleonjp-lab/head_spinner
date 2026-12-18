@@ -54,10 +54,9 @@ async function run() {
       round.turns=spins+.07
       round.spins=spins
       round.score=spins*190
-      window.ms+=20460
+      window.ms+=20449
       frame()
     }
-    window.state=()=>[screen,round?.end,clock,paused]
     window.delta=d=>{window.ms+=d;frame()}
     window.miss=()=>{
       show('game')
@@ -105,36 +104,34 @@ async function run() {
     assert.equal(await p.evaluate(() => cues), 1)
     await p.evaluate(() => {
       window.cues = 0
-      timeUp(100)
-      delta(2230)
+      timeUp(65)
     })
+    assert(await p.isVisible('#game'))
+    assert.equal(await p.textContent('#timer'), '0.0')
     assert.equal(await p.evaluate(() => cues), 0)
-    const prior = await p.evaluate(() => state())
+    // The first confirmed frame must present the result, even at 65 spins.
+    await p.evaluate(() => delta(1))
+    assert(await p.isVisible('#result'))
+    assert(!(await p.isVisible('#game')))
+    assert.equal(await p.textContent('#resultSpins'), '65')
+    assert.equal(await p.textContent('#result output'), String(65 * 190))
+    assert.equal(await p.evaluate(() => cues), 1)
+    // Hiding or rotating after time-up must not resume gameplay or replay the cue.
     await p.evaluate(() => {
       Object.defineProperty(document, 'hidden', { value: true, configurable: true })
       document.dispatchEvent(new Event('visibilitychange'))
       delta(21000)
       delete document.hidden
       document.dispatchEvent(new Event('visibilitychange'))
-    })
-    await p.tap('#resume')
-    assert.deepEqual(await p.evaluate(() => state()), prior)
-    // Rotate while the finishing dance is visible, then restore portrait.
-    await p.evaluate(() => {
       const original = window.matchMedia
       window.matchMedia = (q) => (q.includes('orientation') ? { matches: true } : original(q))
       dispatchEvent(new Event('resize'))
-      if (!state()[3] || !resume.hidden) throw Error('landscape should block resume')
       delta(8800)
       window.matchMedia = original
       dispatchEvent(new Event('resize'))
     })
-    await p.tap('#resume')
-    assert.deepEqual(await p.evaluate(() => state()), prior)
-    await p.evaluate(() => delta(2769))
-    assert(await p.isVisible('#game'))
-    await p.evaluate(() => delta(2))
     assert(await p.isVisible('#result'))
+    assert(!(await p.isVisible('#paused')))
     await p.waitForSelector('#result .share:enabled')
     assert(await p.isVisible('#portrait'))
     assert.equal(await p.textContent('#trivia'), require('../src/trivia/ja.json')[await p.textContent('#resultSpins')] ?? '')
@@ -269,10 +266,9 @@ async function run() {
       await p.setViewportSize({ width: 402, height: 874 })
       for (const spins of process.argv[4] ? [+process.argv[4]] : [12, 120, 250]) {
         await p.evaluate((n) => timeUp(n), spins)
-        for (let i = 0; i < 120; i++) {
-          if (i) await p.evaluate(() => delta(1000 / 24))
-          await p.screenshot({ path: folder + '/' + spins + '-' + i + '.jpg', quality: 87 })
-        }
+        await p.evaluate(() => delta(1))
+        await p.waitForSelector('#result .share:enabled')
+        await shot(engine + '-result-' + spins)
       }
     }
   } finally {

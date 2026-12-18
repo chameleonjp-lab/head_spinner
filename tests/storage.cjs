@@ -79,7 +79,7 @@ async function recovery(a, c, base) {
   await a.waitForFunction(() => state().home[1] === 3100)
   await check([15, 3100], [15, 3100], [true, false], false)
 
-  // The first confirmed timeout draw can precede presentation by several seconds.
+  // A confirmed timeout on pagehide is saved before the result is shown.
   await a.evaluate(async () => {
     const m = await import('./src/menu.js')
     m.reset()

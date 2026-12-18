@@ -25,7 +25,7 @@ async function run() {
       if (url.pathname === '/src/app.js')
         return js(fs.readFileSync('src/app.js', 'utf8')
           .replaceAll('requestAnimationFrame(frame)', 'window.step=frame')
-          .replace('finished(round.end)', 'window.results++; finished(round.end)') +
+          .replace('finished(round.end)', 'window.completed=round; window.results++; finished(round.end)') +
           '\nwindow.read=()=>({round,accepted,waiting,clock,paused})')
       return route.continue()
     })
@@ -86,7 +86,10 @@ async function run() {
     assert.deepEqual(cases.early.restored, ['99', String(C.score)])
     assert.equal(cases.full.results, 1)
     assert.equal(cases.full.endTones, 1)
-    assert.equal(cases.broken.error && cases.late.error, true)
+    assert.equal(cases.broken.error, true)
+    assert.equal(cases.broken.results, 0)
+    assert.equal(cases.late.error, false)
+    assert.equal(cases.late.results, 1)
     assert.equal(cases.broken.saved[2], 0)
   } finally {
     await browser.close()
@@ -159,7 +162,7 @@ function play(key) {
     if (key === 'broken') window.broken = true
     tick(20500 + (['C', 'D'].includes(key) ? 2 : 0))
   }
-  const r = read().round
+  const r = read().round ?? window.completed
   const row = { trace, timer: el('timer').textContent, spins: r?.spins, score: r?.score,
     reason: r?.end?.reason, next: r?.next, limit: r?.limit, judgment: r?.judgment,
     great: tones.filter(t => t === 'great').length, boosts: tones.filter(t => t === 'boost').length }
@@ -173,7 +176,7 @@ function play(key) {
     row.outcome = { mark, ...end, results, endTones: tones.filter(t => t === 'end').length }
   }
   if (['full', 'early', 'late'].includes(key)) {
-    tick(24700)
+    if (results !== 1 || el('result').hidden || !el('game').hidden) throw Error('late result')
     if (key === 'late') window.broken = true
     if (key !== 'early') { tick(25520); tick(26000) }
   }

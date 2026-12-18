@@ -134,7 +134,7 @@ function modal() {
   dialog.showModal()
   return content
 }
-// A confirmed timeout can be saved before its landing sequence finishes.
+// On pagehide a confirmed timeout can be saved before the result is shown.
 // Keep the outcome with this exact end object, even if locks settle later.
 export function preserve(end) {
   if (records.has(end)) return

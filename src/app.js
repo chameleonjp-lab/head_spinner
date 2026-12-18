@@ -141,8 +141,7 @@ function show(id) {
 const queueSeconds = 0.45
 function paint(finalFrame = false) {
   if (screen === 'result' || paused || !draw) return
-  // A fall needs its final landing frame. A time-up can be preserved
-  // after its first confirmed successful draw, including on pagehide.
+  // Validate the last spin before presenting the result or saving on pagehide.
   const checkpoint = !waiting && !preserved && round?.end?.reason === 'time'
   const view = waiting
     ? Object.assign(Object.create(Round.prototype), round, {
@@ -241,7 +240,7 @@ function paint(finalFrame = false) {
   try {
     const fast = draw(
       view,
-      view ? (waiting ? view.time : clock - landingDelay) : now(),
+      view ? (waiting || view.end?.reason === 'time' ? view.time : clock - landingDelay) : now(),
       drag,
       screen === 'home',
       finalFrame || checkpoint,
@@ -303,14 +302,13 @@ function advance() {
   if (confirmedAt == null) {
     confirmedAt = clock
     prepareCue(tier(round.end))
-    if (round.end.reason === 'time') landingDelay = clock - round.end.at
   }
   stopMusic()
   if (round.end.reason === 'fall' && !round.mark.misses && !timeoutTone) {
     sound('bad')
     timeoutTone = true
   }
-  if (!endTone && clock - round.end.at - landingDelay >= 0.34) {
+  if (!endTone && (round.end.reason === 'time' || clock - round.end.at - landingDelay >= 0.34)) {
     sound('end')
     endTone = true
   }
@@ -425,9 +423,7 @@ function frame() {
       const finalFrame =
         !!round?.end &&
         !waiting &&
-        (round.end.reason === 'time'
-          ? clock - confirmedAt >= 5
-          : clock - round.end.at - landingDelay >= 1)
+        (round.end.reason === 'time' || clock - round.end.at - landingDelay >= 1)
       paint(finalFrame)
       if (finalFrame && round && !paused) result()
       lastFrame = now()

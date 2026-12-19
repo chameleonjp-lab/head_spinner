@@ -272,10 +272,19 @@ function shareOptions(text, retryFile = false) {
 
 $('#home .share').onclick = () => {
   const text = shareText(labels, null)
-  const popup = config.gameUrl && window.open('about:blank', '_blank')
-  if (!popup) return shareOptions(text)
-  popup.opener = null
-  popup.location = shareUrl(text, config.gameUrl)
+  let popup
+  try {
+    popup = config.gameUrl && window.open('about:blank', '_blank')
+    if (popup && !popup.closed && popup !== window) {
+      popup.opener = null
+      popup.location = shareUrl(text, config.gameUrl)
+      return
+    }
+  } catch {
+    // Embedded browsers can refuse either opening or navigating a new tab.
+    try { if (popup && popup !== window) popup.close() } catch {}
+  }
+  shareOptions(text)
 }
 
 resultShare.onclick = async () => {

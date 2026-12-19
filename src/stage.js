@@ -9,6 +9,7 @@ async function loadModel() {
     const response = await fetch(new URL('../assets/head.bin', import.meta.url), {
       signal: controller.signal,
       cache: 'no-cache',
+      priority: 'high',
     })
     if (!response.ok) throw Error(String(response.status))
     return response.arrayBuffer()
@@ -36,7 +37,9 @@ async function loadModel() {
   if (hash >>> 0 !== 424038383) throw Error('corrupt')
   return bytes
 }
-let modelBytes
+// Start alongside independent imports on the published path. Preserve the
+// failure for stage() even if the request settles before the menu loads.
+const modelBytes = loadModel().then(bytes => ({ bytes }), error => ({ error }))
 export async function stage(canvas, portrait = false) {
   const gl = canvas.getContext('webgl2', {
     alpha: true,
@@ -51,7 +54,9 @@ export async function stage(canvas, portrait = false) {
   const software = !gl || needsRoom ? await import('./software.js') : null
   const render = gl ? gpuRenderer(gl, canvas, portrait) : software.rasterizer(canvas)
   const room = needsRoom ? software.backdrop(background) : roomGL
-  const model = dancer(await (modelBytes ??= loadModel()))
+  const { bytes, error } = await modelBytes
+  if (error) throw error
+  const model = dancer(bytes, { splitColor: !!gl })
   const shadows = Array.from({ length: 6 }, () => {
     const el = document.createElement('i')
     canvas.before(el)
@@ -92,7 +97,7 @@ export async function stage(canvas, portrait = false) {
     let origin = -0.76
     if (portrait) {
       let x = 0, low = Infinity, high = -Infinity
-      for (let i = 0; i < vertices.length; i += 9) {
+      for (let i = 0; i < vertices.length; i += mesh.stride) {
         x = Math.max(x, Math.abs(vertices[i]))
         const y = vertices[i+1] - .145 * vertices[i+2]
         low = Math.min(low,y)
@@ -139,10 +144,10 @@ function gpuRenderer(gl, canvas, portrait) {
   gl.bindBuffer(gl.ARRAY_BUFFER, dynamic)
   const full = gl.createBuffer()
   const coarse = gl.createBuffer()
-  for (const [i, key] of ['position', 'normal', 'color'].entries()) {
+  for (const [i, key] of ['position', 'normal'].entries()) {
     const id = gl.getAttribLocation(program, key)
     gl.enableVertexAttribArray(id)
-    gl.vertexAttribPointer(id, 3, gl.FLOAT, false, 36, i * 12)
+    gl.vertexAttribPointer(id, 3, gl.FLOAT, false, 24, i * 12)
   }
   const size = gl.getUniformLocation(program, 'size'),
     base = gl.getUniformLocation(program, 'base')
@@ -154,6 +159,11 @@ function gpuRenderer(gl, canvas, portrait) {
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shadowIndices, gl.STATIC_DRAW)
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, full)
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW)
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.colors, gl.STATIC_DRAW)
+      const color = gl.getAttribLocation(program, 'color')
+      gl.enableVertexAttribArray(color)
+      gl.vertexAttribPointer(color, 3, gl.FLOAT, false, 0, 0)
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
       gl.bufferData(gl.ARRAY_BUFFER, gloss, gl.STATIC_DRAW)
       const id = gl.getAttribLocation(program, 'gloss')

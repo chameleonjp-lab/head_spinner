@@ -14,23 +14,29 @@ const tint = (c, f) => [16, 8, 0].map((n) => (((c >> n) & 255) * f) / 255)
 
 // A ring follows a bone, blending adjacent frames across each joint.
 // The same topology is reused across poses. All fabric folds are in local space.
-export function dancer(buffer) {
+export function dancer(buffer, { splitColor = false } = {}) {
   const count = new Uint16Array(buffer, 0, 1)[0]
   const indexBytes = buffer.byteLength - 2 - 9 * count
   if (!count || count > 20000 || indexBytes <= 0 || indexBytes % 6 || indexBytes > 180000)
     throw Error('Invalid head mesh')
   const points = new Int16Array(buffer, 2, 3 * count)
+  // Keep the original double-precision conversion until the final vertex write.
+  const headLocal = Float64Array.from(points, (value, i) => value / 100 - (i % 3 === 1 ? 10 : 0))
   const colors = new Uint8Array(buffer, buffer.byteLength - 3 * count)
   const faces = new Uint16Array(buffer, 2 + 6 * count, indexBytes / 2)
   if (faces.some((i) => i >= count)) throw Error('Invalid head mesh index')
-  const data = new Float32Array(40000 * 9),
+  // The WebGL stream changes only position and normal. Canvas reads the
+  // original interleaved layout. Both paths retain the same float precision.
+  const stride = splitColor ? 6 : 9
+  const paint = splitColor ? new Float32Array(40000 * 3) : null
+  const data = new Float32Array(40000 * stride),
     indices = new Uint16Array(230000)
   // Invariant cross-sections, indexed by the same topology as the GPU buffer.
   const local = new Float32Array(40000 * 3)
   // Reuse selected silhouette vertices in the light pass. Thin details such
   // as laces keep full camera geometry without doubling their fragment cost.
   const casters = []
-  let shadowIndices
+  let mesh
   const ranges = {}
   const printUV = new Float32Array(40000 * 2)
   const gloss = new Uint8Array(40000)
@@ -40,32 +46,32 @@ export function dancer(buffer) {
     n = 0,
     building = true
   function vertex(p, color) {
-    const i = v++ * 9
+    const i = v++ * stride
     data[i] = p[0]
     data[i + 1] = p[1]
     data[i + 2] = p[2]
     if (building) {
-      data.set(color, i + 6)
+      if (paint) paint.set(color, (v - 1) * 3)
+      else data.set(color, i + 6)
       gloss[v - 1] = finish
     }
   }
   function rigid(o, x, y, z, a, b, c, color) {
     const k = v * 3
-    if (building) {
-      local[k] = a
-      local[k + 1] = b
-      local[k + 2] = c
-    }
-    const j = v++ * 9
-    const u = local[k],
-      w = local[k + 1],
-      d = local[k + 2]
-    data[j] = o[0] + x[0] * u + y[0] * w + z[0] * d
-    data[j + 1] = o[1] + x[1] * u + y[1] * w + z[1] * d
-    data[j + 2] = o[2] + x[2] * u + y[2] * w + z[2] * d
-    if (building) {
-      data.set(color, j + 6)
-      gloss[v - 1] = finish
+    local[k] = a
+    local[k + 1] = b
+    local[k + 2] = c
+    vertex(at(o, x, y, z, local[k], local[k + 1], local[k + 2]), color)
+  }
+  // Contiguous rigid details (eyes, seams, laces) have the same transform.
+  // Reuse the local coordinates and skip the surface callbacks after setup.
+  function transform(o, x, y, z, length, source = local) {
+    const end = v + length
+    for (let j = v * stride, k = v * 3; v < end; v++, j += stride, k += 3) {
+      const u = source[k], w = source[k + 1], d = source[k + 2]
+      data[j] = o[0] + x[0] * u + y[0] * w + z[0] * d
+      data[j + 1] = o[1] + x[1] * u + y[1] * w + z[1] * d
+      data[j + 2] = o[2] + x[2] * u + y[2] * w + z[2] * d
     }
   }
   function tri(a, b, c) {
@@ -101,8 +107,8 @@ export function dancer(buffer) {
     }
   }
   function oval(o, x, y, z, a, b, c, color, num = 12) {
+    if (!building) return transform(o, x, y, z, 9 * num)
     surface(9, num, (i, h) => {
-      if (!building) return rigid(o, x, y, z)
       const l = ((i - 4) * PI) / 8
       rigid(
         o,
@@ -112,13 +118,13 @@ export function dancer(buffer) {
         a * cos(h) * cos(l),
         b * sin(l),
         c * sin(h) * cos(l),
-        building && tint(color, 1),
+        tint(color, 1),
       )
     })
   }
   function shell(origin, { right, axis, front }, profile, color, fold = 0, num = 32) {
+    if (!building) return transform(origin, right, axis, front, profile.length * num)
     surface(profile.length, num, (i, h, j) => {
-      if (!building) return rigid(origin, right, axis, front)
       const [y, a, b, c = 0] = profile[i]
       const f = 1 + fold * (0.55 * sin(5 * h + y * 0.45) + 0.45 * cos(8 * h - y * 0.85))
       rigid(
@@ -129,24 +135,19 @@ export function dancer(buffer) {
         cos(h) * a * f,
         y,
         sin(h) * b * f + c,
-        building && tint(typeof color === 'function' ? color(i, j) : color, f),
+        tint(typeof color === 'function' ? color(i, j) : color, f),
       )
     })
   }
   function face({ head, root }) {
     const { right: x, axis: y, front: z } = head
-    for (let i = 0; i < count; i++) {
-      const k = i * 3
-      vertex(
-        at(root, x, y, z, points[k] / 100, points[k + 1] / 100 - 10, points[k + 2] / 100),
-        building && [
-          colors[k] / 155 + 0.11,
-          colors[k + 1] / 165 + 0.06,
-          colors[k + 2] / 175 + 0.045,
-        ],
-      )
-    }
     if (building) {
+      for (let k = 0; k < points.length; k += 3) {
+        vertex(
+          at(root, x, y, z, headLocal[k], headLocal[k + 1], headLocal[k + 2]),
+          [colors[k] / 155 + 0.11, colors[k + 1] / 165 + 0.06, colors[k + 2] / 175 + 0.045],
+        )
+      }
       indices.set(faces)
       n = faces.length
       // Cluster only for shadow casting. Keep the detailed face for the camera.
@@ -167,7 +168,7 @@ export function dancer(buffer) {
           c = proxy[faces[i + 2]]
         if (a !== b && b !== c && a !== c) casters.push(a, b, c)
       }
-    }
+    } else transform(root, x, y, z, count, headLocal)
     for (const s of [-1, 1]) {
       const eye = at(root, x, y, z, s * 3, 3.2, 8.1)
       oval(eye, x, y, z, 1.29, 1.28, 1.29, 0xdfc5ae)
@@ -175,7 +176,7 @@ export function dancer(buffer) {
       oval(at(eye, x, y, z, 0.2 * s, 1.27, 1.36), x, y, z, 2.02, 0.31, 0.31, 0x2e1b18)
     }
     finish = 18
-    if (building) ranges.cap = [v * 9]
+    if (building) ranges.cap = [v * stride]
     shell(
       root,
       head,
@@ -214,7 +215,7 @@ export function dancer(buffer) {
       0,
       88,
     )
-    if (building) ranges.cap[1] = v * 9
+    if (building) ranges.cap[1] = v * stride
   }
   // Use a stable bending plane from hip to foot, including deep knee folds.
   // Store circumferential ripples and hem offsets once on the fixed mesh.
@@ -254,14 +255,31 @@ export function dancer(buffer) {
       ? [11.5, 12.1, 12.6, 11.8, 10.9, 10.1, 9.7, 9.2, 9.3, 9.7, 8.9, 8.0, 7.75, 6.9, 4.8]
       : [7, 7.1, 6.5, 6.7, 5.64, 4.14, 5.12, 4.7, 3.87, 3.09, 2.68]
     let origin, z, axis, r
-    surface(steps + 1, segments, (i, h, j) => {
+    function orient(i, t) {
+      const joint = smooth((t - 0.38) / 0.24)
+      axis = unit(mix(first, second, joint))
+      z = cross(x, axis)
+      origin = mix(add(b, sub(b, a), 2 * t - 1), add(b, sub(c, b), 2 * t - 1), joint)
+      if (!leg && i < 4) origin = add(origin, first, (i - 4) * 1.95)
+    }
+    // The first twelve trouser rings follow the moving pelvis seam.
+    // All other rings only need the local shape and the flex at this joint.
+    function updateRing() {
+      const end = v + segments
+      for (let j = v * stride, k = v * 3; v < end; v++, j += stride, k += 3) {
+        const f = 1 + flex * wrinkles[v]
+        const u = local[k] * f, w = local[k + 1], d = local[k + 2] * f
+        data[j] = origin[0] + x[0] * u + axis[0] * w + z[0] * d
+        const height = origin[1] + x[1] * u + axis[1] * w + z[1] * d
+        data[j + 1] = leg ? height : Math.max(0.16, height)
+        data[j + 2] = origin[2] + x[2] * u + axis[2] * w + z[2] * d
+      }
+    }
+    const flexible = leg ? 12 : 0
+    surface(building ? steps + 1 : flexible, segments, (i, h, j) => {
       const t = i / steps
       if (!j) {
-        const joint = smooth((t - 0.38) / 0.24)
-        axis = unit(mix(first, second, joint))
-        z = cross(x, axis)
-        origin = mix(add(b, sub(b, a), 2 * t - 1), add(b, sub(c, b), 2 * t - 1), joint)
-        if (!leg && i < 4) origin = add(origin, first, (i - 4) * 1.95)
+        orient(i, t)
         if (building) {
           const m = Math.min(widths.length - 2, Math.floor(i / 4))
           r = widths[m] + (widths[m + 1] - widths[m]) * (i / 4 - m)
@@ -313,8 +331,8 @@ export function dancer(buffer) {
       }
       const f = 1 + flex * wrinkles[v]
       let point = at(origin, x, axis, z, local[k] * f, local[k + 1], local[k + 2] * f)
-      if (leg && i < 12) {
-        const t = i / 12
+      if (i < flexible) {
+        const t = i / flexible
         const anchor = top[j]
         const ctrl = add(anchor, sub(anchor, p.waist), 0.21 - 0.15 * fold)
         point = mix(add(ctrl, p.hips.axis, 6), point, t)
@@ -323,6 +341,12 @@ export function dancer(buffer) {
       if (!leg) point[1] = Math.max(0.16, point[1])
       vertex(point, color)
     })
+    if (!building) {
+      for (let i = flexible; i <= steps; i++) {
+        orient(i, i / steps)
+        updateRing()
+      }
+    }
     if (leg) return
 
     // Separate open sleeve. Its rolled hem casts a shadow over the biceps.
@@ -347,8 +371,8 @@ export function dancer(buffer) {
       [16, 6],
     ]
     const front = cross(x, first)
+    if (!building) return transform(a, x, first, front, profile.length * 32)
     surface(profile.length, 32, (i, h) => {
-      if (!building) return rigid(a, x, first, front)
       const [d, radius] = profile[i]
       const f =
         1 +
@@ -369,7 +393,7 @@ export function dancer(buffer) {
     })
   }
   function hand({ wrist: o, fingers: z, sign: s, support = 0 }) {
-    const start = v * 9
+    const start = v * stride
     const x = unit(cross(up, z)),
       y = cross(z, x)
     // The thumb stays on the same side of the forearm throughout lift.
@@ -383,11 +407,17 @@ export function dancer(buffer) {
       const base = at(o, x, y, z, k * 2.06, 0, 8.0 - Math.abs(k) * 0.45)
       const finger = unit(add(z, x, k * (0.055 + 0.13 * load + 0.23 * support)))
       const lateral = cross(y, finger)
+      if (!building) {
+        for (let i = 0; i < 8; i++) {
+          const curl = (1 - load) * (i / 7) ** 2 * (2.2 + j * 0.52)
+          transform(add(base, y, -curl), lateral, y, finger, 8)
+        }
+        continue
+      }
       surface(8, 8, (i, h) => {
         // Uncurl from the knuckles as the heel of the hand takes weight.
         const curl = (1 - load) * (i / 7) ** 2 * (2.2 + j * 0.52)
         const joint = add(base, y, -curl)
-        if (!building) return rigid(joint, lateral, y, finger)
         const radius = [1.14, 1.13, 1, 1.04, 0.87, 0.9, 0.74, 0][i]
         const height = radius * [1.55, 1.4, 1.18, 1.06, 1, 1, 1, 1][i]
         rigid(
@@ -402,7 +432,7 @@ export function dancer(buffer) {
         )
       })
     }
-    const thumbStart = v * 9
+    const thumbStart = v * stride
     const open = Math.atan(0.85)
     const angle = open + (0.75 * PI - open) * support
     const thumb = support
@@ -423,7 +453,7 @@ export function dancer(buffer) {
     if (support) {
       // Arch the palm between the raised wrist and the pads. The thumb
       // already slopes to the floor. Discard sub-ulp contact errors.
-      for (let i = start; i < v * 9; i += 9) {
+      for (let i = start; i < v * stride; i += stride) {
         if (i < thumbStart) {
           const d = Math.hypot(data[i] - o[0], data[i + 2] - o[2])
           data[i + 1] -= 3 * support * smooth((d - 2) / 8)
@@ -564,71 +594,81 @@ export function dancer(buffer) {
     // Knit gathers at the ribcage when inverted. Let the hem hang at an angle
     // across the belt and carry the screen print with the twist of the cloth.
     let axis, x, z, upAxis
+    function shirtFrame(t) {
+      const w = smooth(t)
+      axis = mix(add(shoulders, chest.axis, 52 * t), add(waist, hips.axis, 52 * (t - 1)), w)
+      x = unit(mix(chest.right, hips.right, w))
+      z = unit(mix(chest.front, hips.front, w))
+      upAxis = unit(mix(chest.axis, hips.axis, w))
+    }
+    if (!building) {
+      for (let i = 0; i < 45; i++) {
+        shirtFrame((i - 6) / 46)
+        transform(axis, x, upAxis, z, 52)
+      }
+      return
+    }
     surface(45, 52, (i, h, j) => {
       const t = (i - 6) / 46
-      if (!j) {
-        const w = smooth(t)
-        axis = mix(add(shoulders, chest.axis, 52 * t), add(waist, hips.axis, 52 * (t - 1)), w)
-        x = unit(mix(chest.right, hips.right, w))
-        z = unit(mix(chest.front, hips.front, w))
-        upAxis = unit(mix(chest.axis, hips.axis, w))
-      }
-      let color
+      if (!j) shirtFrame(t)
       const k = v * 3
-      if (building) {
-        const u = cos(h),
-          q = sin(h)
-        const collar = i < 4
-        const hem = i >= 40
-        const pinch = smooth((i - 20) / 18)
-        const width = 23.5 - 3.5 * pinch - 2.15 * sin(PI * t)
-        const depth = 14.3 + 0.75 * sin(PI * t) - 0.08 * pinch
-        const fold = collar
-          ? 0
-          : 0.034 * sin(h * 7 + 3 * t) +
-            0.026 * cos(h * 10 - 4 * t) +
-            (0.009 + 0.026 * pinch + 0.021 * u ** 2) *
-              sin(0.89 * i + 3 * u + 1.3 * sin(h * 3.0 - i * 0.17) + 1.1 * cos(5 * h + i * 0.31)) +
-            0.027 * sin(h * 3 - 0.37 * i + q * 2 + 0.6 * sin(i * 0.5 + h))
-        const f =
-          (1 + fold) *
-          (i < 8
-            ? [0.34, 0.39, 0.4, 0.52, 0.76, 0.89, 0.95, 1.0][i]
-            : i > 39
-              ? [0.97, 1, 1.015, 0.97, 0.78][i - 40]
-              : 1)
-        local[k] = width * f * u
-        local[k + 1] =
-          1.5 * sin(2 * h + t * 3) * Math.min(1, i / 8) +
-          (i < 13 ? (1.5 * q - 2.5) * (1 - smooth((i - 4) / 9)) : 0) +
-          pinch * (1.4 * u - (hem ? (i - 40) * 0.4 : 0))
-        local[k + 2] = (depth + (hem ? 0.45 : 0)) * f * q
-        printUV[2 * v] = 0.5 - 0.86 * u
-        printUV[2 * v + 1] = q > 0 ? (i - 10) / 21 : -1
-        const shade = i < 3 ? ink : i === 40 ? 0xb8b2a9 : i === 44 ? 0x8a8173 : white
-        color = tint(shade, (1 + fold * 1.45) * (1 - 0.17 * u * u))
-      }
+      const u = cos(h),
+        q = sin(h)
+      const collar = i < 4
+      const hem = i >= 40
+      const pinch = smooth((i - 20) / 18)
+      const width = 23.5 - 3.5 * pinch - 2.15 * sin(PI * t)
+      const depth = 14.3 + 0.75 * sin(PI * t) - 0.08 * pinch
+      const fold = collar
+        ? 0
+        : 0.034 * sin(h * 7 + 3 * t) +
+          0.026 * cos(h * 10 - 4 * t) +
+          (0.009 + 0.026 * pinch + 0.021 * u ** 2) *
+            sin(0.89 * i + 3 * u + 1.3 * sin(h * 3.0 - i * 0.17) + 1.1 * cos(5 * h + i * 0.31)) +
+          0.027 * sin(h * 3 - 0.37 * i + q * 2 + 0.6 * sin(i * 0.5 + h))
+      const f =
+        (1 + fold) *
+        (i < 8
+          ? [0.34, 0.39, 0.4, 0.52, 0.76, 0.89, 0.95, 1.0][i]
+          : i > 39
+            ? [0.97, 1, 1.015, 0.97, 0.78][i - 40]
+            : 1)
+      local[k] = width * f * u
+      local[k + 1] =
+        1.5 * sin(2 * h + t * 3) * Math.min(1, i / 8) +
+        (i < 13 ? (1.5 * q - 2.5) * (1 - smooth((i - 4) / 9)) : 0) +
+        pinch * (1.4 * u - (hem ? (i - 40) * 0.4 : 0))
+      local[k + 2] = (depth + (hem ? 0.45 : 0)) * f * q
+      printUV[2 * v] = 0.5 - 0.86 * u
+      printUV[2 * v + 1] = q > 0 ? (i - 10) / 21 : -1
+      const shade = i < 3 ? ink : i === 40 ? 0xb8b2a9 : i === 44 ? 0x8a8173 : white
+      const color = tint(shade, (1 + fold * 1.45) * (1 - 0.17 * u * u))
       vertex(at(axis, x, upAxis, z, local[k], local[k + 1], local[k + 2]), color)
     })
   }
   function normals() {
-    for (let i = 0; i < v * 9; i += 9) data[i + 3] = data[i + 4] = data[i + 5] = 0
+    for (let i = 0; i < v * stride; i += stride) data[i + 3] = data[i + 4] = data[i + 5] = 0
     for (let i = 0; i < n; i += 3) {
-      const a = indices[i] * 9,
-        b = indices[i + 1] * 9,
-        c = indices[i + 2] * 9
+      const a = indices[i] * stride,
+        b = indices[i + 1] * stride,
+        c = indices[i + 2] * stride
       const x = data[b] - data[a],
         y = data[b + 1] - data[a + 1],
         z = data[b + 2] - data[a + 2]
       const u = data[c] - data[a],
         w = data[c + 1] - data[a + 1],
         q = data[c + 2] - data[a + 2]
-      for (let k = i; k < i + 3; k++) {
-        const d = indices[k] * 9
-        data[d + 3] += y * q - z * w
-        data[d + 4] += z * u - x * q
-        data[d + 5] += x * w - y * u
-      }
+      const nx = y * q - z * w, ny = z * u - x * q, nz = x * w - y * u
+      // Preserve the original accumulation order, including shared edges.
+      data[a + 3] += nx
+      data[a + 4] += ny
+      data[a + 5] += nz
+      data[b + 3] += nx
+      data[b + 4] += ny
+      data[b + 5] += nz
+      data[c + 3] += nx
+      data[c + 4] += ny
+      data[c + 5] += nz
     }
   }
   return (p) => {
@@ -637,40 +677,42 @@ export function dancer(buffer) {
     face(p)
     if (p.freeHead !== 1) {
       let low = Infinity
-      for (let i = count * 9 + 1; i < v * 9; i += 9) low = Math.min(low, data[i])
-      for (let i = 1; i < v * 9; i += 9) data[i] -= (low - (p.root[1] - 10)) * (1 - (p.freeHead ?? 0))
+      for (let i = count * stride + 1; i < v * stride; i += stride) low = Math.min(low, data[i])
+      for (let i = 1; i < v * stride; i += stride) data[i] -= (low - (p.root[1] - 10)) * (1 - (p.freeHead ?? 0))
     }
     // In a deep fold the back of the trousers follows the pelvis. Keep the
     // shared inner seam tucked into the seat instead of stretching it upward.
     const fold = smooth((0.94 - p.hips.axis[1]) / 0.24)
     body(p, fold)
     for (const l of p.limbs) {
-      const hipStart = v * 9
+      const hipStart = v * stride
       limb(l.hip, l.knee, l.ankle, true, l.sign, p, fold)
-      if (building) ranges['leg' + l.sign] = [hipStart, v * 9]
+      if (building) ranges['leg' + l.sign] = [hipStart, v * stride]
       limb(l.shoulder, l.elbow, l.wrist, false, l.sign)
-      const start = v * 9
+      const start = v * stride
       finish = 120
       hand(l)
-      const sole = v * 9
+      const sole = v * stride
       finish = 208
       shoe(l)
       if (building) ranges['hand' + l.sign] = [start, sole]
-      if (building) ranges['shoe' + l.sign] = [sole, v * 9]
+      if (building) ranges['shoe' + l.sign] = [sole, v * stride]
     }
     normals()
     if (building) {
-      shadowIndices = new Uint16Array(casters)
+      mesh = {
+        shadowIndices: new Uint16Array(casters),
+        ranges,
+        stride,
+        colors: paint?.subarray(0, v * 3),
+        printUV: printUV.subarray(0, v * 2),
+        gloss: gloss.subarray(0, v),
+        vertices: data.subarray(0, v * stride),
+        indices: indices.subarray(0, n),
+      }
       casters.length = 0
+      building = false
     }
-    building = false
-    return {
-      shadowIndices,
-      ranges,
-      printUV: printUV.subarray(0, v * 2),
-      gloss: gloss.subarray(0, v),
-      vertices: data.subarray(0, v * 9),
-      indices: indices.subarray(0, n),
-    }
+    return mesh
   }
 }

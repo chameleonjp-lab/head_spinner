@@ -82,6 +82,15 @@ const now = () => performance.now() * 0.001
 // DOMHighResTimeStamp, including older Safari's epoch-based events.
 const stamp = (e) => (e.timeStamp > 1e12 ? e.timeStamp - performance.timeOrigin : e.timeStamp)
 const landscape = () => matchMedia('(orientation:landscape) and (pointer:coarse)').matches
+const viewport = window.visualViewport
+function fitGame() {
+  // Some in-app toolbars resize only the visual viewport. Leave pinch zoom alone.
+  const limit = viewport?.scale === 1 && viewport.height > 0 ? Math.floor(viewport.height) + 'px' : ''
+  const style = $('#game').style
+  if (style.maxHeight === limit) return false
+  style.maxHeight = limit
+  return true
+}
 function show(id) {
   screen = id
   effects(null)
@@ -117,6 +126,7 @@ function show(id) {
     if (draw) $('#play').focus()
   }
   if (id === 'game') {
+    fitGame()
     $('#hint').textContent = labels.swipe
     bonus.textContent = '+' + BONUS_SECONDS + ' ' + labels.seconds
     $('#goal').textContent =
@@ -139,6 +149,13 @@ function show(id) {
 }
 // Only an unconfirmed timeout waits for in-flight contacts. Scoring always stops at D.
 const queueSeconds = 0.45
+// Avoid invalidating layout with repeated attributes before measuring input
+// targets. Still sample the current rectangles, including after a resize.
+function hide(el, value) {
+  if (el.hidden !== value) el.hidden = value
+}
+const standby = $('#standby'), aim = $('#aim'), hint = $('#hint'), goal = $('#goal'), guide = $('#guide')
+let markerBounds
 function paint(finalFrame = false) {
   if (screen === 'result' || paused || !draw) return
   // Validate the last spin before presenting the result or saving on pagehide.
@@ -169,14 +186,15 @@ function paint(finalFrame = false) {
       timer.parentElement.classList.toggle('urgent', remaining <= 5)
       $('#timeBar').style.transform = `scaleX(${Math.min(1, remaining / ROUND_SECONDS)})`
     }
-    bonus.hidden = !round || round.time - round.bonusAt > 1.1 || !!view.end
-    boost.hidden = !view || !!view.end
-    boost.setAttribute('aria-disabled', String(waiting))
-    $('#standby').hidden = !!round
-    $('#aim').hidden = !assisted || boost.hidden
-    $('#hint').hidden = !!round
-    $('#goal').hidden = !!round || !!gesture
-    $('#guide').hidden = !!round || !!gesture
+    hide(bonus, !round || round.time - round.bonusAt > 1.1 || !!view.end)
+    hide(boost, !view || !!view.end)
+    if (boost.getAttribute('aria-disabled') !== String(waiting))
+      boost.setAttribute('aria-disabled', String(waiting))
+    hide(standby, !!round)
+    hide(aim, !assisted || boost.hidden)
+    hide(hint, !!round)
+    hide(goal, !!round || !!gesture)
+    hide(guide, !!round || !!gesture)
     boost.classList.toggle('aiming', !!view?.mark)
     // Retain the layout for contacts already in the input queue. A fresh
     // touch cannot hit this mark once its deadline has passed.
@@ -226,14 +244,24 @@ function paint(finalFrame = false) {
     const extra = word && word === j?.word && j.points ? '+' + j.points : ''
     if (points.textContent !== extra) points.textContent = extra
     // A new target must never appear during the last input hold after time is up.
-    marker.hidden = !m || (!!view.end && !missed) || (waiting && !layouts.length)
+    hide(marker, !m || (!!view.end && !missed) || (waiting && !layouts.length))
     if (!marker.hidden && !missed) {
       rect = arena.getBoundingClientRect()
       const { x, y } = center(m, rect)
       // Position the bounds directly. WebKit rounds percentage translations on odd diameters.
-      marker.style.cssText = `--tint:${palette[venueIndex(view.spins)]};left:${x - m.outerRadius}px;top:${y - m.outerRadius}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}`
-      marker.firstElementChild.style.width = marker.firstElementChild.style.height =
-        2 * m.innerRadius + 'px'
+      const tint = palette[venueIndex(view.spins)]
+      const last = markerBounds
+      if (!last || last.x !== x || last.y !== y || last.tint !== tint ||
+          last.outer !== m.outerRadius || last.inner !== m.innerRadius) {
+        markerBounds = { x, y, tint, outer: m.outerRadius, inner: m.innerRadius }
+        marker.style.setProperty('--tint', tint)
+        marker.style.left = x - m.outerRadius + 'px'
+        marker.style.top = y - m.outerRadius + 'px'
+        marker.style.width = marker.style.height = 2 * m.outerRadius + 'px'
+        marker.firstElementChild.style.width = marker.firstElementChild.style.height =
+          2 * m.innerRadius + 'px'
+      }
+      marker.style.setProperty('--arc', Math.max(0, m.deadline - clock) / m.window)
     }
   }
   if (!round) drag += (targetDrag - drag) * 0.55
@@ -466,15 +494,36 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
 })
 window.addEventListener('pagehide', pause)
-window.addEventListener('resize', () => {
-  gesture = null
-  targetDrag = 0
+// A launch is measured in horizontal client pixels per arena width. A toolbar
+// can change the height repeatedly without changing that frame of reference.
+function sameLane(g, rect) {
+  return rect.width === g.width && rect.left === g.left && rect.height > 0 &&
+    g.scale === viewport?.scale && !landscape() && !document.hidden
+}
+function resize() {
+  if (gesture && !sameLane(gesture, arena.getBoundingClientRect())) {
+    gesture = null
+    targetDrag = 0
+  }
   if (screen === 'result') return fitResult()
   if (landscape() || paused) pause()
   else {
     advance()
     paint()
   }
+}
+window.addEventListener('resize', () => {
+  if (screen === 'game') fitGame()
+  resize()
+})
+viewport?.addEventListener('resize', () => {
+  if (screen === 'game' && (fitGame() || gesture)) resize()
+})
+window.addEventListener('blur', () => {
+  if (screen !== 'game' || round) return
+  clearFingers()
+  gesture = null
+  targetDrag = 0
 })
 document.addEventListener('pointerdown', (e) => {
   const ms = stamp(e)
@@ -497,16 +546,24 @@ document.addEventListener('pointerdown', (e) => {
     }
     if (!e.isPrimary || !arena.contains(e.target) || e.target.closest('#standby')) return
     const rect = arena.getBoundingClientRect()
+    if (!rect.width || !rect.height || landscape()) return
+    try {
+      arena.setPointerCapture(e.pointerId)
+    } catch {
+      // The host may already have taken this pointer. Never start on its late up.
+      fingers.delete(e.pointerId)
+      return
+    }
     $('#guide').hidden = true
     $('#hint').textContent = labels.swipe
-    arena.setPointerCapture(e.pointerId)
     gesture = {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
       at: ms,
       width: rect.width,
-      height: rect.height,
+      left: rect.left,
+      scale: viewport?.scale,
     }
     return
   }
@@ -535,7 +592,7 @@ function release(e) {
   gesture = null
   targetDrag = 0
   const rect = arena.getBoundingClientRect()
-  if (e.type !== 'pointerup' || rect.width !== g.width || rect.height !== g.height) return
+  if (e.type !== 'pointerup' || !sameLane(g, rect)) return
   const launch = swipe({
     width: g.width,
     dx: e.clientX - g.x,
@@ -561,14 +618,9 @@ function begin(launch, ms) {
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
   document.addEventListener(event, (e) => {
-    if (event === 'lostpointercapture') {
-      if (stamp(e) < fingers.get(e.pointerId)) return
-      if (gesture?.id === e.pointerId) {
-        gesture = null
-        targetDrag = 0
-      }
-      return
-    }
+    // Only the standby swipe owns capture. A held balance/boost contact
+    // during a round still needs its physical up or cancel.
+    if (event === 'lostpointercapture' && round) return
     release(e)
   })
 function standbyHome() {

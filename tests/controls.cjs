@@ -61,7 +61,10 @@ async function run() {
     assert.equal(await page.evaluate(() => starts), 0)
     await page.evaluate(() => {
       finger('down', 1, 35)
+      // Changing the swipe axis, even temporarily, must invalidate this gesture.
+      arena.style.width = '90%'
       dispatchEvent(new Event('resize'))
+      arena.style.width = ''
       step(125)
       finger('up', 1, 232)
     })

@@ -209,8 +209,9 @@ async function run() {
             language.value = lang
             language.dispatchEvent(new Event('change'))
             const l = languages[lang]
+            const expectedLanguageName = lang === 'en' ? 'Language' : `Language（${l.selector}）`
             if (
-              language.getAttribute('aria-label') !== l.selector ||
+              language.getAttribute('aria-label') !== expectedLanguageName ||
               mute.getAttribute('aria-label') !== l.mute ||
               volume.getAttribute('aria-label') !== l.volume
             )

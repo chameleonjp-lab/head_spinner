@@ -44,6 +44,24 @@ async function run() {
       await page.waitForSelector('#play:enabled')
     }
     await load()
+    const picker = page.locator('#language')
+    const buttonText = page.locator('.language-control > span')
+    assert.equal(await picker.locator('option').count(), 15)
+    await page.setViewportSize({ width: 320, height: 568 })
+    assert.equal(await buttonText.textContent(), '🌏Language')
+    assert(await buttonText.isVisible())
+    assert(await picker.evaluate(el => {
+      const r = el.getBoundingClientRect()
+      const audio = el.closest('header').querySelector('div').getBoundingClientRect()
+      return r.height >= 44 && r.left >= 0 && r.right <= audio.left &&
+        document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el
+    }))
+    await picker.selectOption('en')
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+    assert.equal(await buttonText.textContent(), '🌏Language')
+    await picker.selectOption('ja')
+    assert.equal(await page.locator('html').getAttribute('lang'), 'ja')
+    await page.setViewportSize({ width: 402, height: 874 })
     await page.click('#home .share')
     assert.match(await page.inputValue('dialog textarea'), /#ヘッドスピナー\nhttps:\/\/chameleonjp\.com\/head_spinner\/$/)
     await page.click('dialog > button')

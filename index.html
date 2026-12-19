@@ -19,7 +19,7 @@
   <meta name="twitter:title" content="ヘッドスピナー" />
   <meta name="twitter:description" content="左右にスワイプしてヘッドスピンを開始。傾きと反対側の円をタップして20秒で何回転できるかに挑戦！ 100回転ごとに5秒延長。" />
   <title>ヘッドスピナー</title>
-  <link rel="stylesheet" href="style.css?v=09e6b61a5604c4d05f486d8cb91f080ee2489a25673f619cd3785b3402fdf659" integrity="sha256-Cea2GlYExNBfSG2MuR8IDuJImiVnP2Gc03hbNAL99lk=" />
+  <link rel="stylesheet" href="style.css?v=75660dc4b8b4806bf71b5a4973b2fe6f827a60d0524340fddcdb317f644e9243" integrity="sha256-dWYNxLi0gGv3G1pJc7L+b4J6YNBSQ0D93Nsxf2ROkkM=" />
   <script type="importmap">
 {
   "imports": {
@@ -70,7 +70,10 @@
     <main>
       <section id="home">
         <header>
-          <select aria-label="Language" id="language"></select>
+          <label class="language-control">
+            <span aria-hidden="true">🌏Language</span>
+            <select aria-label="Language" id="language"></select>
+          </label>
           <div><button id="mute">◖))</button><input type="range" id="volume" max="100" /></div>
         </header>
         <h1><em>HEAD</em> SPINNER</h1>

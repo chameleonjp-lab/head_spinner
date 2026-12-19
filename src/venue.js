@@ -83,7 +83,9 @@ export function build(level, flat = false) {
   function face(a, b, c, d, color, kind = 0, shade = 1) {
     const out = kind === 3 ? beams : kind === 4 ? floor : solids
     const col = rgb(color).map((x) => x * shade)
-    for (const p of [a, b, c, a, c, d]) out.push(...p, ...col, kind)
+    // Triangle fans have no fourth corner. Do not submit a second,
+    // zero-area triangle. The CPU fallback still consumes quads.
+    for (const p of d === a && !flat ? [a, b, c] : [a, b, c, a, c, d]) out.push(...p, ...col, kind)
   }
   function box(x, y, z, w, h, d, col, kind = 0) {
     if (flat) {
@@ -123,6 +125,7 @@ export function build(level, flat = false) {
       face([x-r,y-r,z], [x+r,y-r,z], [x+r,y+r,z], [x-r,y+r,z], col, 6, kind === 1 ? 1.22 : .92)
       return
     }
+    const hub = [x, y, z + 0.02]
     const at = (i) => [
       x + r * Math.cos((i * Math.PI) / 12),
       y + r * Math.sin((i * Math.PI) / 12),
@@ -130,10 +133,10 @@ export function build(level, flat = false) {
     ]
     for (let i = 0; i < 24; i++)
       face(
-        [x, y, z + 0.02],
+        hub,
         at(i),
         at(i + 1),
-        [x, y, z + 0.02],
+        hub,
         col,
         kind,
         0.84 + 0.16 * Math.cos(i * 0.26),

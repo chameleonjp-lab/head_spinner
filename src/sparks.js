@@ -7,7 +7,8 @@ const tau = Math.PI * 2
 function layer(canvas) {
   const g = canvas.getContext('2d')
   return (active) => {
-    canvas.hidden = !active || !g
+    const hidden = !active || !g
+    if (canvas.hidden !== hidden) canvas.hidden = hidden
     if (canvas.hidden) return
     const w = canvas.clientWidth,
       h = canvas.clientHeight,

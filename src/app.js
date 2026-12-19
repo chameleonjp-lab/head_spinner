@@ -149,6 +149,13 @@ function show(id) {
 }
 // Only an unconfirmed timeout waits for in-flight contacts. Scoring always stops at D.
 const queueSeconds = 0.45
+// Avoid invalidating layout with repeated attributes before measuring input
+// targets. Still sample the current rectangles, including after a resize.
+function hide(el, value) {
+  if (el.hidden !== value) el.hidden = value
+}
+const standby = $('#standby'), aim = $('#aim'), hint = $('#hint'), goal = $('#goal'), guide = $('#guide')
+let markerBounds
 function paint(finalFrame = false) {
   if (screen === 'result' || paused || !draw) return
   // Validate the last spin before presenting the result or saving on pagehide.
@@ -179,14 +186,15 @@ function paint(finalFrame = false) {
       timer.parentElement.classList.toggle('urgent', remaining <= 5)
       $('#timeBar').style.transform = `scaleX(${Math.min(1, remaining / ROUND_SECONDS)})`
     }
-    bonus.hidden = !round || round.time - round.bonusAt > 1.1 || !!view.end
-    boost.hidden = !view || !!view.end
-    boost.setAttribute('aria-disabled', String(waiting))
-    $('#standby').hidden = !!round
-    $('#aim').hidden = !assisted || boost.hidden
-    $('#hint').hidden = !!round
-    $('#goal').hidden = !!round || !!gesture
-    $('#guide').hidden = !!round || !!gesture
+    hide(bonus, !round || round.time - round.bonusAt > 1.1 || !!view.end)
+    hide(boost, !view || !!view.end)
+    if (boost.getAttribute('aria-disabled') !== String(waiting))
+      boost.setAttribute('aria-disabled', String(waiting))
+    hide(standby, !!round)
+    hide(aim, !assisted || boost.hidden)
+    hide(hint, !!round)
+    hide(goal, !!round || !!gesture)
+    hide(guide, !!round || !!gesture)
     boost.classList.toggle('aiming', !!view?.mark)
     // Retain the layout for contacts already in the input queue. A fresh
     // touch cannot hit this mark once its deadline has passed.
@@ -236,14 +244,24 @@ function paint(finalFrame = false) {
     const extra = word && word === j?.word && j.points ? '+' + j.points : ''
     if (points.textContent !== extra) points.textContent = extra
     // A new target must never appear during the last input hold after time is up.
-    marker.hidden = !m || (!!view.end && !missed) || (waiting && !layouts.length)
+    hide(marker, !m || (!!view.end && !missed) || (waiting && !layouts.length))
     if (!marker.hidden && !missed) {
       rect = arena.getBoundingClientRect()
       const { x, y } = center(m, rect)
       // Position the bounds directly. WebKit rounds percentage translations on odd diameters.
-      marker.style.cssText = `--tint:${palette[venueIndex(view.spins)]};left:${x - m.outerRadius}px;top:${y - m.outerRadius}px;width:${2 * m.outerRadius}px;height:${2 * m.outerRadius}px;--arc:${Math.max(0, m.deadline - clock) / m.window}`
-      marker.firstElementChild.style.width = marker.firstElementChild.style.height =
-        2 * m.innerRadius + 'px'
+      const tint = palette[venueIndex(view.spins)]
+      const last = markerBounds
+      if (!last || last.x !== x || last.y !== y || last.tint !== tint ||
+          last.outer !== m.outerRadius || last.inner !== m.innerRadius) {
+        markerBounds = { x, y, tint, outer: m.outerRadius, inner: m.innerRadius }
+        marker.style.setProperty('--tint', tint)
+        marker.style.left = x - m.outerRadius + 'px'
+        marker.style.top = y - m.outerRadius + 'px'
+        marker.style.width = marker.style.height = 2 * m.outerRadius + 'px'
+        marker.firstElementChild.style.width = marker.firstElementChild.style.height =
+          2 * m.innerRadius + 'px'
+      }
+      marker.style.setProperty('--arc', Math.max(0, m.deadline - clock) / m.window)
     }
   }
   if (!round) drag += (targetDrag - drag) * 0.55

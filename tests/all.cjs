@@ -2,6 +2,7 @@
 const { execFileSync } = require('node:child_process')
 for (const engine of ['chromium', 'webkit'])
   for (const name of [
+    'render-stream',
     'browser',
     'contact',
     'fair',

@@ -54,7 +54,8 @@ export function cheers(el) {
   return (round) => {
     if (!round) last = 0
     const n = Math.floor((round?.spins ?? 0) / 30) * 30
-    el.hidden = !n || !!round.end || round.time - round.cheerAt >= 1.46
+    const hidden = !n || !!round.end || round.time - round.cheerAt >= 1.46
+    if (el.hidden !== hidden) el.hidden = hidden
     if (!el.hidden && n !== last) {
       last = n
       const slot = Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] * 10) / 2 ** 32)

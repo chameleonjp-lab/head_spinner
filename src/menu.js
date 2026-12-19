@@ -33,7 +33,7 @@ function localize() {
   document.documentElement.lang = language.value
   document.title = $('#title').textContent = labels.title
   document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = labels[el.dataset.t]))
-  language.setAttribute('aria-label', labels.selector)
+  language.setAttribute('aria-label', labels.selector === 'Language' ? 'Language' : `Language（${labels.selector}）`)
   $('#mute').setAttribute('aria-label', labels.mute)
   $('#volume').setAttribute('aria-label', labels.volume)
   renderBest()
